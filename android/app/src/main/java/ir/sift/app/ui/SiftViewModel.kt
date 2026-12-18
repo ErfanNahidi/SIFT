@@ -68,15 +68,17 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val records: Flow<PagingData<SiftRecord>> = combine(
-        _query,
-        _severity,
-        _sourceId,
-        _minimumCvss,
-        _affectedProduct,
-        _bookmarksOnly,
-        _unreadOnly
-    ) { query, severity, sourceId, minimumCvss, affectedProduct, bookmarksOnly, unreadOnly ->
-        RecordFilter(query.trim(), severity, sourceId, minimumCvss, affectedProduct, bookmarksOnly, unreadOnly)
+        combine(_query, _severity, _sourceId) { query, severity, sourceId ->
+            Triple(query, severity, sourceId)
+        },
+        combine(_minimumCvss, _affectedProduct) { minimumCvss, affectedProduct ->
+            Pair(minimumCvss, affectedProduct)
+        },
+        combine(_bookmarksOnly, _unreadOnly) { bookmarksOnly, unreadOnly ->
+            Pair(bookmarksOnly, unreadOnly)
+        }
+    ) { base, range, modes ->
+        RecordFilter(base.first.trim(), base.second, base.third, range.first, range.second, modes.first, modes.second)
     }.flatMapLatest { filter ->
         Pager(
             config = PagingConfig(
