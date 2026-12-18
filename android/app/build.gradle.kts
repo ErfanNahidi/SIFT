@@ -40,6 +40,8 @@ android {
         release {
             if (signingValues.all { !it.isNullOrBlank() }) {
                 signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true
             proguardFiles(

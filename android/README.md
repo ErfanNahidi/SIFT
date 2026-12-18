@@ -41,10 +41,12 @@ pushes to `main`/`develop`, pull requests, or manual runs. Download the
 minified release APK, uploads a 90-day artifact, and attaches it to the GitHub
 Release for that tag.
 
-For signed release builds, configure repository Actions secrets:
+For stable release signing, configure repository Actions secrets:
 `ANDROID_KEYSTORE_BASE64` (base64-encoded JKS/PKCS12 file),
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
-If they are absent, the release APK is exported unsigned and can be installed
-as a fresh install, but it cannot update an APK signed with another key. Keep
-the signing key and passwords private and back them up securely. The existing
-GitLab pipeline remains available for debug artifacts.
+If they are absent, CI signs the release APK with its temporary debug key so it
+can be installed as a fresh install. That temporary key changes between runs,
+so installing a later build requires uninstalling the previous one. Configure
+a private release keystore to support in-place updates. Keep the signing key
+and passwords private and back them up securely. The existing GitLab pipeline
+remains available for debug artifacts.

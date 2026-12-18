@@ -84,7 +84,10 @@ jobs:
           SIFT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon assembleRelease
       - name: Rename release APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk "SIFT-${GITHUB_REF_NAME}.apk"
+        run: |
+          apk_path=$(find android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -n "$apk_path"
+          cp "$apk_path" "SIFT-${GITHUB_REF_NAME}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: sift-release-${{ github.ref_name }}
