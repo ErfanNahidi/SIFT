@@ -158,7 +158,7 @@ fun SiftApp(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = MaterialTheme.colorScheme.surface
                 ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,7 +218,7 @@ fun SiftApp(
         bottomBar = {
             if (selectedRecordId == null) {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp
                 ) {
                     NavigationBarItem(
@@ -376,7 +376,7 @@ private fun RecordListScreen(
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             placeholder = { Text(stringResource(R.string.search_hint)) },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(10.dp)
         )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -460,7 +460,7 @@ private fun RecordCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp,
