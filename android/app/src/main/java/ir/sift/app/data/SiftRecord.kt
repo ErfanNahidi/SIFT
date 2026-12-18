@@ -20,6 +20,8 @@ data class SiftRecord(
     val description: String,
     val severity: String,
     val sourceId: String,
+    val cvss: Float? = null,
+    val affectedProducts: String = "",
     val publishedAt: String,
     val updatedAt: String,
     val isSynthetic: Boolean,

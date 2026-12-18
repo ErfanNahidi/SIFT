@@ -29,6 +29,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -147,6 +150,10 @@ fun SiftApp(
     var destination by rememberSaveable { mutableStateOf(SiftDestination.Feed) }
     val query by viewModel.query.collectAsStateWithLifecycle()
     val severity by viewModel.severity.collectAsStateWithLifecycle()
+    val sourceId by viewModel.sourceId.collectAsStateWithLifecycle()
+    val minimumCvss by viewModel.minimumCvss.collectAsStateWithLifecycle()
+    val affectedProduct by viewModel.affectedProduct.collectAsStateWithLifecycle()
+    val filterPresets by viewModel.filterPresets.collectAsStateWithLifecycle()
     val records = viewModel.records.collectAsLazyPagingItems()
     val selectedRecordId by viewModel.selectedRecordId.collectAsStateWithLifecycle()
     val selectedRecord by viewModel.selectedRecord.collectAsStateWithLifecycle()
@@ -294,9 +301,19 @@ fun SiftApp(
                     destination = destination,
                     query = query,
                     severity = severity,
+                    sourceId = sourceId,
+                    minimumCvss = minimumCvss,
+                    affectedProduct = affectedProduct,
+                    filterPresets = filterPresets,
                     records = records,
                     onQueryChange = viewModel::setQuery,
                     onSeverityChange = viewModel::setSeverity,
+                    onSourceIdChange = viewModel::setSourceId,
+                    onMinimumCvssChange = viewModel::setMinimumCvss,
+                    onAffectedProductChange = viewModel::setAffectedProduct,
+                    onSavePreset = viewModel::saveFilterPreset,
+                    onApplyPreset = viewModel::applyFilterPreset,
+                    onDeletePreset = viewModel::deleteFilterPreset,
                     onOpenRecord = viewModel::openRecord,
                     onBookmark = viewModel::setBookmarked,
                     syncState = syncState,
@@ -355,15 +372,28 @@ private fun RecordListScreen(
     destination: SiftDestination,
     query: String,
     severity: String,
+    sourceId: String,
+    minimumCvss: Float,
+    affectedProduct: String,
+    filterPresets: List<ir.sift.app.ui.FilterPreset>,
     records: LazyPagingItems<SiftRecord>,
     onQueryChange: (String) -> Unit,
     onSeverityChange: (String) -> Unit,
+    onSourceIdChange: (String) -> Unit,
+    onMinimumCvssChange: (Float) -> Unit,
+    onAffectedProductChange: (String) -> Unit,
+    onSavePreset: (String) -> Unit,
+    onApplyPreset: (FilterPreset) -> Unit,
+    onDeletePreset: (FilterPreset) -> Unit,
     onOpenRecord: (String) -> Unit,
     onBookmark: (String, Boolean) -> Unit,
     syncState: SyncState,
     onSyncNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
+    val hasAdvancedFilters = sourceId.isNotBlank() || minimumCvss > 0f || affectedProduct.isNotBlank()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -378,6 +408,32 @@ private fun RecordListScreen(
             singleLine = true,
             shape = RoundedCornerShape(10.dp)
         )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(if (hasAdvancedFilters) R.string.advanced_filters_active else R.string.advanced_filters),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (hasAdvancedFilters) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(onClick = { showAdvancedFilters = true }) {
+                Icon(Icons.Outlined.Settings, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.configure_filters))
+            }
+            if (hasAdvancedFilters) {
+                TextButton(onClick = {
+                    onSourceIdChange("")
+                    onMinimumCvssChange(0f)
+                    onAffectedProductChange("")
+                }) {
+                    Text(stringResource(R.string.clear_filters))
+                }
+            }
+        }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 8.dp)
@@ -448,6 +504,107 @@ private fun RecordListScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showAdvancedFilters) {
+        ModalBottomSheet(
+            onDismissRequest = { showAdvancedFilters = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            AdvancedFiltersSheet(
+                sourceId = sourceId,
+                minimumCvss = minimumCvss,
+                affectedProduct = affectedProduct,
+                onSourceIdChange = onSourceIdChange,
+                onMinimumCvssChange = onMinimumCvssChange,
+                filterPresets = filterPresets,
+                onAffectedProductChange = onAffectedProductChange,
+                onReset = {
+                    onSourceIdChange("")
+                    onMinimumCvssChange(0f)
+                    onAffectedProductChange("")
+                },
+                onApply = { showAdvancedFilters = false },
+                onSavePreset = onSavePreset,
+                onApplyPreset = onApplyPreset,
+                onDeletePreset = onDeletePreset
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdvancedFiltersSheet(
+    sourceId: String,
+    filterPresets: List<FilterPreset>,
+    minimumCvss: Float,
+    affectedProduct: String,
+    onSourceIdChange: (String) -> Unit,
+    onMinimumCvssChange: (Float) -> Unit,
+    onAffectedProductChange: (String) -> Unit,
+    onReset: () -> Unit,
+    onApply: () -> Unit,
+    onSavePreset: (String) -> Unit,
+    onApplyPreset: (FilterPreset) -> Unit,
+    onDeletePreset: (FilterPreset) -> Unit
+) {
+    var presetName by rememberSaveable { mutableStateOf("") }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(stringResource(R.string.advanced_filters), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = sourceId,
+            onValueChange = onSourceIdChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.source_filter)) },
+            placeholder = { Text(stringResource(R.string.source_filter_hint)) },
+            singleLine = true
+        )
+        Text(stringResource(R.string.minimum_cvss, minimumCvss.toInt()), style = MaterialTheme.typography.labelLarge)
+        Slider(
+            value = minimumCvss,
+            onValueChange = onMinimumCvssChange,
+            valueRange = 0f..10f,
+            steps = 19
+        )
+        OutlinedTextField(
+            value = affectedProduct,
+            onValueChange = onAffectedProductChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.affected_product)) },
+            placeholder = { Text(stringResource(R.string.affected_product_hint)) },
+            singleLine = true
+        )
+        if (filterPresets.isNotEmpty()) {
+            Text(stringResource(R.string.saved_filter_groups), style = MaterialTheme.typography.labelLarge)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filterPresets) { preset ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { onApplyPreset(preset) },
+                        label = { Text(preset.name) }
+                    )
+                }
+            }
+        }
+        OutlinedTextField(
+            value = presetName,
+            onValueChange = { presetName = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.filter_group_name)) },
+            singleLine = true
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            TextButton(
+                onClick = { onSavePreset(presetName); presetName = "" },
+                enabled = presetName.trim().isNotBlank(),
+                modifier = Modifier.weight(1f)
+            ) { Text(stringResource(R.string.save_filter_group)) }
+            TextButton(onClick = onReset, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.clear_filters)) }
+            Button(onClick = onApply, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.apply_filters)) }
         }
     }
 }
@@ -571,6 +728,16 @@ private fun RecordDetails(
         Text(record.description, style = MaterialTheme.typography.bodyLarge)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         MetadataRow(stringResource(R.string.source_label), record.sourceId, ltr = true)
+        record.cvss?.let { cvss ->
+            MetadataRow(stringResource(R.string.cvss_label), String.format(java.util.Locale.US, "%.1f", cvss), ltr = true)
+        }
+        if (record.affectedProducts.isNotBlank()) {
+            MetadataRow(
+                stringResource(R.string.affected_products_label),
+                record.affectedProducts.replace('\n', '،'),
+                ltr = false
+            )
+        }
         if (record.sourceId == "nvd") {
             Text(
                 stringResource(R.string.nvd_notice),

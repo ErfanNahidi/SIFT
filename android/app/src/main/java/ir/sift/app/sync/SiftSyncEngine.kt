@@ -94,12 +94,18 @@ object SiftSyncEngine {
         }
         val sources = optJSONArray("source_ids")
         val sourceId = sources?.optString(0)?.takeIf { it.isNotBlank() } ?: "unknown"
+        val cvss = data.opt("cvss") as? Number
+        val affectedProducts = data.optJSONArray("affected_products")?.let { array ->
+            (0 until array.length()).joinToString("\n") { index -> array.optString(index) }
+        }.orEmpty()
         return SiftRecord(
             id = id,
             title = data.optString("title", id).ifBlank { id },
             description = data.optString("description", ""),
             severity = severity,
             sourceId = sourceId,
+            cvss = cvss?.toFloat(),
+            affectedProducts = affectedProducts,
             publishedAt = optString("published_at", ""),
             updatedAt = optString("updated_at", ""),
             isSynthetic = false

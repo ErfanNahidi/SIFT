@@ -41,6 +41,19 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     private val _severity = MutableStateFlow("")
     val severity: StateFlow<String> = _severity.asStateFlow()
 
+    private val _sourceId = MutableStateFlow("")
+    val sourceId: StateFlow<String> = _sourceId.asStateFlow()
+
+    private val _minimumCvss = MutableStateFlow(0f)
+    val minimumCvss: StateFlow<Float> = _minimumCvss.asStateFlow()
+
+    private val _affectedProduct = MutableStateFlow("")
+    val affectedProduct: StateFlow<String> = _affectedProduct.asStateFlow()
+
+    private val presetPreferences = application.getSharedPreferences("sift_preferences", android.content.Context.MODE_PRIVATE)
+    private val _filterPresets = MutableStateFlow(loadFilterPresets())
+    val filterPresets: StateFlow<List<FilterPreset>> = _filterPresets.asStateFlow()
+
     private val _bookmarksOnly = MutableStateFlow(false)
     private val _unreadOnly = MutableStateFlow(false)
     private val _selectedRecordId = MutableStateFlow<String?>(null)
@@ -57,10 +70,20 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     val records: Flow<PagingData<SiftRecord>> = combine(
         _query,
         _severity,
+        _sourceId,
+        _minimumCvss,
+        _affectedProduct,
         _bookmarksOnly,
         _unreadOnly
-    ) { query, severity, bookmarksOnly, unreadOnly ->
-        RecordFilter(query.trim(), severity, bookmarksOnly, unreadOnly)
+    ) { values ->
+        val query = values[0] as String
+        val severity = values[1] as String
+        val sourceId = values[2] as String
+        val minimumCvss = values[3] as Float
+        val affectedProduct = values[4] as String
+        val bookmarksOnly = values[5] as Boolean
+        val unreadOnly = values[6] as Boolean
+        RecordFilter(query.trim(), severity, sourceId, minimumCvss, affectedProduct, bookmarksOnly, unreadOnly)
     }.flatMapLatest { filter ->
         Pager(
             config = PagingConfig(
@@ -72,6 +95,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
             dao.observeRecords(
                 query = filter.query,
                 severity = filter.severity,
+                sourceId = filter.sourceId,
+                minimumCvss = filter.minimumCvss,
+                affectedProduct = filter.affectedProduct,
                 bookmarksOnly = filter.bookmarksOnly,
                 unreadOnly = filter.unreadOnly
             )
@@ -92,6 +118,80 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSeverity(value: String) {
         _severity.value = value
+    }
+
+    fun setSourceId(value: String) {
+        _sourceId.value = value
+    }
+
+    fun setMinimumCvss(value: Float) {
+        _minimumCvss.value = value
+    }
+
+    fun setAffectedProduct(value: String) {
+        _affectedProduct.value = value
+    }
+
+    fun saveFilterPreset(name: String) {
+        val normalizedName = name.trim()
+        if (normalizedName.isBlank()) return
+        val preset = FilterPreset(
+            name = normalizedName,
+            severity = _severity.value,
+            sourceId = _sourceId.value,
+            minimumCvss = _minimumCvss.value,
+            affectedProduct = _affectedProduct.value
+        )
+        val updated = (_filterPresets.value.filterNot { it.name == normalizedName } + preset)
+        _filterPresets.value = updated
+        saveFilterPresetState(updated)
+    }
+
+    fun applyFilterPreset(preset: FilterPreset) {
+        _severity.value = preset.severity
+        _sourceId.value = preset.sourceId
+        _minimumCvss.value = preset.minimumCvss
+        _affectedProduct.value = preset.affectedProduct
+    }
+
+    fun deleteFilterPreset(preset: FilterPreset) {
+        val updated = _filterPresets.value.filterNot { it.name == preset.name }
+        _filterPresets.value = updated
+        saveFilterPresetState(updated)
+    }
+
+    private fun saveFilterPresetState(presets: List<FilterPreset>) {
+        val array = JSONArray()
+        presets.forEach { preset ->
+            array.put(org.json.JSONObject().apply {
+                put("name", preset.name)
+                put("severity", preset.severity)
+                put("sourceId", preset.sourceId)
+                put("minimumCvss", preset.minimumCvss.toDouble())
+                put("affectedProduct", preset.affectedProduct)
+            })
+        }
+        presetPreferences.edit().putString("filter_presets", array.toString()).apply()
+    }
+
+    private fun loadFilterPresets(): List<FilterPreset> {
+        val raw = presetPreferences.getString("filter_presets", "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                FilterPreset(
+                    name = item.optString("name"),
+                    severity = item.optString("severity"),
+                    sourceId = item.optString("sourceId"),
+                    minimumCvss = item.optDouble("minimumCvss", 0.0).toFloat(),
+                    affectedProduct = item.optString("affectedProduct")
+                )
+            }.filter { it.name.isNotBlank() }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     fun setBookmarksOnly(value: Boolean) {
@@ -211,6 +311,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     private data class RecordFilter(
         val query: String,
         val severity: String,
+        val sourceId: String,
+        val minimumCvss: Float,
+        val affectedProduct: String,
         val bookmarksOnly: Boolean,
         val unreadOnly: Boolean
     )
@@ -241,6 +344,14 @@ sealed interface AppUpdateState {
     data object Error : AppUpdateState
     data class Available(val version: String, val downloadUrl: String) : AppUpdateState
 }
+
+data class FilterPreset(
+    val name: String,
+    val severity: String,
+    val sourceId: String,
+    val minimumCvss: Float,
+    val affectedProduct: String
+)
 
 sealed interface SyncState {
     data object Idle : SyncState

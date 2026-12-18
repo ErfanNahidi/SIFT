@@ -18,6 +18,9 @@ interface SiftDao {
             instr(lower(description), lower(:query)) > 0 OR
             instr(lower(sourceId), lower(:query)) > 0)
         AND (:severity = '' OR severity = :severity)
+        AND (:sourceId = '' OR sourceId = :sourceId)
+        AND (:minimumCvss = 0.0 OR cvss IS NOT NULL AND cvss >= :minimumCvss)
+        AND (:affectedProduct = '' OR instr(lower(affectedProducts), lower(:affectedProduct)) > 0)
         AND (:bookmarksOnly = 0 OR bookmarked = 1)
         AND (:unreadOnly = 0 OR isRead = 0)
         ORDER BY updatedAt DESC, id ASC
@@ -26,6 +29,9 @@ interface SiftDao {
     fun observeRecords(
         query: String,
         severity: String,
+        sourceId: String,
+        minimumCvss: Float,
+        affectedProduct: String,
         bookmarksOnly: Boolean,
         unreadOnly: Boolean
     ): PagingSource<Int, SiftRecord>
