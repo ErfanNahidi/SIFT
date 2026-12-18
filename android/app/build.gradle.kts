@@ -19,8 +19,28 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val signingValues = listOf(
+        System.getenv("SIFT_STORE_FILE"),
+        System.getenv("SIFT_STORE_PASSWORD"),
+        System.getenv("SIFT_KEY_ALIAS"),
+        System.getenv("SIFT_KEY_PASSWORD")
+    )
+    signingConfigs {
+        create("release") {
+            if (signingValues.all { !it.isNullOrBlank() }) {
+                storeFile = file(signingValues[0]!!)
+                storePassword = signingValues[1]
+                keyAlias = signingValues[2]
+                keyPassword = signingValues[3]
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (signingValues.all { !it.isNullOrBlank() }) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

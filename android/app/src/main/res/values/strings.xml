@@ -39,5 +39,11 @@
     <string name="settings_data_body">This build currently contains synthetic examples stored on this device.</string>
     <string name="settings_sync_title">Synchronization and notifications</string>
     <string name="settings_sync_body">No server endpoint is configured. Background synchronization and security notifications are not active.</string>
-    <string name="settings_language_body">The app follows the device language. English and Persian layouts are supported.</string>
+    <string name="settings_language_body">Choose English or Persian. Persian uses a right-to-left layout.</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="dark_theme_label">Dark theme</string>
+    <string name="language_title">App language</string>
+    <string name="language_english">English</string>
+    <string name="language_persian">فارسی</string>
+    <string name="signature_label">Created by</string>
 </resources>

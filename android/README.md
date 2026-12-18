@@ -5,6 +5,9 @@ Kotlin, Jetpack Compose, Room and Paging offline prototype.
 ## Implemented
 
 - First-run onboarding and localized Persian/English UI.
+- User-selectable English/Persian app locale, including RTL Persian layout.
+- Saved light/dark theme preference.
+- SIFT artwork as the launcher and onboarding logo, plus creator credit for Erfan Nahidi.
 - Offline feed with search and severity filtering.
 - Paginated Room queries, record details, bookmarks and read state.
 - Watchlist and unread-updates views.
@@ -30,11 +33,18 @@ Run local unit tests with `./gradlew testDebugUnitTest`. Room DAO instrumentatio
 tests are in `app/src/androidTest` and require an API 26+ device or emulator.
 The app's minimum Android version is API 26; the compile SDK is 35.
 
-## GitLab APK artifact
+## APK automation
 
-The repository root `.gitlab-ci.yml` runs unit tests, compiles the Room
-instrumentation test APK, and assembles the debug APK. After a successful
-pipeline, download `app-debug.apk` from the job's artifacts. The artifact
-expires after 30 days; this is a debug build and is not signed for release
-distribution. Instrumentation tests are compiled in CI but need a device or
-emulator to execute.
+GitHub Actions in `.github/workflows/android-apk.yml` builds a debug APK on
+pushes to `main`/`develop`, pull requests, or manual runs. Download the
+`sift-debug-*` artifact from the Actions run. Pushing a `v*` tag builds a
+minified release APK, uploads a 90-day artifact, and attaches it to the GitHub
+Release for that tag.
+
+For signed release builds, configure repository Actions secrets:
+`ANDROID_KEYSTORE_BASE64` (base64-encoded JKS/PKCS12 file),
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+If they are absent, the release APK is exported unsigned and can be installed
+as a fresh install, but it cannot update an APK signed with another key. Keep
+the signing key and passwords private and back them up securely. The existing
+GitLab pipeline remains available for debug artifacts.

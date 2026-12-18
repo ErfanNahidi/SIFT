@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -30,6 +34,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -41,11 +46,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import android.app.Activity
+import android.app.LocaleManager
+import android.os.Build
+import android.os.LocaleList
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.LoadState
@@ -64,7 +74,11 @@ private enum class SiftDestination {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SiftApp(viewModel: SiftViewModel = viewModel()) {
+fun SiftApp(
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
+    viewModel: SiftViewModel = viewModel()
+) {
     val context = LocalContext.current
     var onboardingComplete by rememberSaveable {
         mutableStateOf(
@@ -180,7 +194,12 @@ fun SiftApp(viewModel: SiftViewModel = viewModel()) {
             }
 
             destination == SiftDestination.Settings -> {
-                SettingsScreen(modifier = Modifier.padding(padding))
+                SettingsScreen(
+                    darkTheme = darkTheme,
+                    onDarkThemeChange = onDarkThemeChange,
+                    onLanguageChange = { setAppLanguage(context, it) },
+                    modifier = Modifier.padding(padding)
+                )
             }
 
             else -> {
@@ -217,6 +236,11 @@ private fun OnboardingScreen(onContinue: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.Start
     ) {
+        Image(
+            painter = painterResource(R.drawable.sift_logo),
+            contentDescription = stringResource(R.string.app_name),
+            modifier = Modifier.size(112.dp)
+        )
         Text("SIFT", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text(
             text = stringResource(R.string.onboarding_title),
@@ -419,6 +443,7 @@ private fun RecordDetails(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -554,10 +579,20 @@ private fun ErrorState(text: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen(modifier: Modifier = Modifier) {
+private fun SettingsScreen(
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
+    onLanguageChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val selectedLanguage = context.getSharedPreferences(PREFERENCES_NAME, 0)
+        .getString(APP_LANGUAGE_KEY, "")
+        .orEmpty()
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -565,7 +600,31 @@ private fun SettingsScreen(modifier: Modifier = Modifier) {
         Text(stringResource(R.string.settings_data_body), style = MaterialTheme.typography.bodyMedium)
         Text(stringResource(R.string.settings_sync_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.settings_sync_body), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.appearance_title), style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.dark_theme_label), modifier = Modifier.weight(1f))
+            Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
+        }
+        Text(stringResource(R.string.language_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.settings_language_body), style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = selectedLanguage == "en", onClick = { onLanguageChange("en") },
+                label = { Text(stringResource(R.string.language_english)) })
+            FilterChip(selected = selectedLanguage == "fa", onClick = { onLanguageChange("fa") },
+                label = { Text(stringResource(R.string.language_persian)) })
+        }
+        Text(stringResource(R.string.signature_label), style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.secondary)
+        Text("Erfan Nahidi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun setAppLanguage(context: android.content.Context, language: String) {
+    context.getSharedPreferences(PREFERENCES_NAME, 0).edit().putString(APP_LANGUAGE_KEY, language).apply()
+    if (Build.VERSION.SDK_INT >= 33) {
+        context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(language)
+    } else {
+        (context as? Activity)?.recreate()
     }
 }
 
@@ -582,3 +641,4 @@ private val SEVERITY_FILTERS = listOf(
 
 private const val PREFERENCES_NAME = "sift_preferences"
 private const val ONBOARDING_COMPLETE_KEY = "onboarding_complete"
+private const val APP_LANGUAGE_KEY = "app_language"

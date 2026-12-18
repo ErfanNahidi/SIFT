@@ -3,8 +3,9 @@
     <application
         android:name=".SiftApplication"
         android:allowBackup="false"
-        android:icon="@drawable/ic_sift"
+        android:icon="@drawable-nodpi/sift_logo"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.SIFT">
         <activity
