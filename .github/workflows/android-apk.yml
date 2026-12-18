@@ -28,12 +28,12 @@ jobs:
             "https://api.github.com/repos/$SOURCE_REPOSITORY/tarball/$SOURCE_REF" \
             --output "$RUNNER_TEMP/sift-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/sift-source.tar.gz" --strip-components=1 -C "$GITHUB_WORKSPACE"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Build debug APK
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug
@@ -62,12 +62,12 @@ jobs:
             "https://api.github.com/repos/$SOURCE_REPOSITORY/tarball/$SOURCE_REF" \
             --output "$RUNNER_TEMP/sift-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/sift-source.tar.gz" --strip-components=1 -C "$GITHUB_WORKSPACE"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Prepare release signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
