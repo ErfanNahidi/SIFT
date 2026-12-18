@@ -990,6 +990,11 @@ private fun SettingsScreen(
                 Icon(Icons.Outlined.Star, contentDescription = null)
                 Text(stringResource(R.string.github_star_cta), modifier = Modifier.padding(start = 8.dp))
             }
+            Text(
+                text = "github.com/ErfanNahidi/SIFT",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
