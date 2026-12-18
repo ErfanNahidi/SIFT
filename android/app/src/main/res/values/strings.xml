@@ -40,10 +40,10 @@
     <string name="settings_sync_title">Synchronization and notifications</string>
     <string name="settings_sync_body">No server endpoint is configured. Background synchronization and security notifications are not active.</string>
     <string name="settings_language_body">Choose English or Persian. Persian uses a right-to-left layout.</string>
-    <string name="appearance_title">Appearance</string>
-    <string name="dark_theme_label">Dark theme</string>
     <string name="language_title">App language</string>
     <string name="language_english">English</string>
     <string name="language_persian">فارسی</string>
-    <string name="signature_label">Created by</string>
+    <string name="developer_title">Developer</string>
+    <string name="made_with_heart">Made with ❤️ by Erfan Nahidi</string>
+    <string name="github_star_cta">Support this project by giving it a star</string>
 </resources>

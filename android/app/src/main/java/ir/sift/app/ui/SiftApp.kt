@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,7 +37,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -51,9 +55,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.app.Activity
 import android.app.LocaleManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +71,8 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import ir.sift.app.R
 import ir.sift.app.data.SiftRecord
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 
 private enum class SiftDestination {
     Feed,
@@ -74,11 +83,7 @@ private enum class SiftDestination {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SiftApp(
-    darkTheme: Boolean,
-    onDarkThemeChange: (Boolean) -> Unit,
-    viewModel: SiftViewModel = viewModel()
-) {
+fun SiftApp(viewModel: SiftViewModel = viewModel()) {
     val context = LocalContext.current
     var onboardingComplete by rememberSaveable {
         mutableStateOf(
@@ -106,23 +111,37 @@ fun SiftApp(
     val selectedRecord by viewModel.selectedRecord.collectAsStateWithLifecycle()
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
                 title = {
-                    Text(
-                        if (selectedRecordId != null) {
-                            selectedRecord?.id ?: stringResource(R.string.record_details)
-                        } else {
-                            destinationTitle(destination)
-                        },
-                        style = if (selectedRecordId != null) {
-                            MaterialTheme.typography.titleMedium.merge(
-                                TextStyle(textDirection = TextDirection.ContentOrLtr)
-                            )
-                        } else {
-                            MaterialTheme.typography.titleLarge
-                        }
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.sift_logo),
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            if (selectedRecordId != null) {
+                                selectedRecord?.id ?: stringResource(R.string.record_details)
+                            } else {
+                                destinationTitle(destination)
+                            },
+                            style = if (selectedRecordId != null) {
+                                MaterialTheme.typography.titleMedium.merge(
+                                    TextStyle(textDirection = TextDirection.ContentOrLtr)
+                                )
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 },
                 navigationIcon = {
                     if (selectedRecordId != null) {
@@ -138,7 +157,10 @@ fun SiftApp(
         },
         bottomBar = {
             if (selectedRecordId == null) {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    tonalElevation = 0.dp
+                ) {
                     NavigationBarItem(
                         selected = destination == SiftDestination.Feed,
                         onClick = {
@@ -195,8 +217,6 @@ fun SiftApp(
 
             destination == SiftDestination.Settings -> {
                 SettingsScreen(
-                    darkTheme = darkTheme,
-                    onDarkThemeChange = onDarkThemeChange,
                     onLanguageChange = { setAppLanguage(context, it) },
                     modifier = Modifier.padding(padding)
                 )
@@ -232,27 +252,30 @@ private fun OnboardingScreen(onContinue: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(horizontal = 28.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.Start
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Image(
             painter = painterResource(R.drawable.sift_logo),
             contentDescription = stringResource(R.string.app_name),
-            modifier = Modifier.size(112.dp)
+            modifier = Modifier.size(144.dp)
         )
-        Text("SIFT", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text("SIFT", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground)
         Text(
             text = stringResource(R.string.onboarding_title),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(top = 20.dp)
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(top = 12.dp),
+            color = MaterialTheme.colorScheme.primary
         )
         Text(
             text = stringResource(R.string.onboarding_body),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp, bottom = 28.dp)
         )
-        TextButton(onClick = onContinue) {
+        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.continue_label))
         }
     }
@@ -279,7 +302,7 @@ private fun RecordListScreen(
             text = stringResource(R.string.offline_ready),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+            modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)
         )
         OutlinedTextField(
             value = query,
@@ -287,7 +310,8 @@ private fun RecordListScreen(
             modifier = Modifier.fillMaxWidth(),
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             placeholder = { Text(stringResource(R.string.search_hint)) },
-            singleLine = true
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp)
         )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -370,8 +394,10 @@ private fun RecordCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
         onClick = onOpen
     ) {
         Row(
@@ -394,7 +420,13 @@ private fun RecordCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Text(record.description, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    record.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SeverityLabel(record.severity)
                     if (record.isSynthetic) {
@@ -580,8 +612,6 @@ private fun ErrorState(text: String, onRetry: () -> Unit) {
 
 @Composable
 private fun SettingsScreen(
-    darkTheme: Boolean,
-    onDarkThemeChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -593,29 +623,60 @@ private fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(stringResource(R.string.settings_data_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.settings_data_body), style = MaterialTheme.typography.bodyMedium)
-        Text(stringResource(R.string.settings_sync_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.settings_sync_body), style = MaterialTheme.typography.bodyMedium)
-        Text(stringResource(R.string.appearance_title), style = MaterialTheme.typography.titleMedium)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.dark_theme_label), modifier = Modifier.weight(1f))
-            Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
-        }
-        Text(stringResource(R.string.language_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.settings_language_body), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.settings_data_body), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.settings_sync_title), style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(R.string.settings_sync_body), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.language_title), style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(R.string.settings_language_body), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selectedLanguage == "en", onClick = { onLanguageChange("en") },
                 label = { Text(stringResource(R.string.language_english)) })
             FilterChip(selected = selectedLanguage == "fa", onClick = { onLanguageChange("fa") },
                 label = { Text(stringResource(R.string.language_persian)) })
         }
-        Text(stringResource(R.string.signature_label), style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.secondary)
-        Text("Erfan Nahidi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.padding(vertical = 8.dp))
+        Text(stringResource(R.string.developer_title), style = MaterialTheme.typography.titleMedium)
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.sift_logo), null, modifier = Modifier.size(44.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.made_with_heart),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL)))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Star, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.github_star_cta))
+                }
+                Text(
+                    text = PROJECT_URL.removePrefix("https://"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 
@@ -642,3 +703,4 @@ private val SEVERITY_FILTERS = listOf(
 private const val PREFERENCES_NAME = "sift_preferences"
 private const val ONBOARDING_COMPLETE_KEY = "onboarding_complete"
 private const val APP_LANGUAGE_KEY = "app_language"
+private const val PROJECT_URL = "https://github.com/ErfanNahidi/SIFT"

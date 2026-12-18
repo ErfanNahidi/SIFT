@@ -6,7 +6,7 @@ Kotlin, Jetpack Compose, Room and Paging offline prototype.
 
 - First-run onboarding and localized Persian/English UI.
 - User-selectable English/Persian app locale, including RTL Persian layout.
-- Saved light/dark theme preference.
+- Pure black, OLED-friendly dark interface.
 - SIFT artwork as the launcher and onboarding logo, plus creator credit for Erfan Nahidi.
 - Offline feed with search and severity filtering.
 - Paginated Room queries, record details, bookmarks and read state.

@@ -40,10 +40,10 @@
     <string name="settings_sync_title">همگام‌سازی و اعلان‌ها</string>
     <string name="settings_sync_body">نشانی سرور تنظیم نشده است. همگام‌سازی پس‌زمینه و اعلان‌های امنیتی فعال نیستند.</string>
     <string name="settings_language_body">زبان انگلیسی یا فارسی را انتخاب کنید. چیدمان فارسی راست‌به‌چپ است.</string>
-    <string name="appearance_title">نمای برنامه</string>
-    <string name="dark_theme_label">پوسته تاریک</string>
     <string name="language_title">زبان برنامه</string>
     <string name="language_english">English</string>
     <string name="language_persian">فارسی</string>
-    <string name="signature_label">ساخته‌شده توسط</string>
+    <string name="developer_title">توسعه‌دهنده</string>
+    <string name="made_with_heart">ساخته‌شده با ❤️ توسط Erfan Nahidi</string>
+    <string name="github_star_cta">با دادن ستاره از این پروژه حمایت کنید</string>
 </resources>
