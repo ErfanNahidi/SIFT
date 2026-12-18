@@ -1,0 +1,47 @@
+package ir.sift.app.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.paging.PagingSource
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SiftDao {
+    @Query(
+        """
+        SELECT * FROM sift_records
+        WHERE (:query = '' OR
+            instr(lower(id), lower(:query)) > 0 OR
+            instr(lower(title), lower(:query)) > 0 OR
+            instr(lower(description), lower(:query)) > 0 OR
+            instr(lower(sourceId), lower(:query)) > 0)
+        AND (:severity = '' OR severity = :severity)
+        AND (:bookmarksOnly = 0 OR bookmarked = 1)
+        AND (:unreadOnly = 0 OR isRead = 0)
+        ORDER BY updatedAt DESC, id ASC
+        """
+    )
+    fun observeRecords(
+        query: String,
+        severity: String,
+        bookmarksOnly: Boolean,
+        unreadOnly: Boolean
+    ): PagingSource<Int, SiftRecord>
+
+    @Query("SELECT * FROM sift_records WHERE id = :id LIMIT 1")
+    fun observeRecord(id: String): Flow<SiftRecord?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(records: List<SiftRecord>)
+
+    @Query("UPDATE sift_records SET bookmarked = :bookmarked WHERE id = :id")
+    suspend fun setBookmarked(id: String, bookmarked: Boolean): Int
+
+    @Query("UPDATE sift_records SET isRead = :isRead WHERE id = :id")
+    suspend fun setRead(id: String, isRead: Boolean): Int
+
+    @Query("SELECT COUNT(*) FROM sift_records")
+    suspend fun count(): Int
+}

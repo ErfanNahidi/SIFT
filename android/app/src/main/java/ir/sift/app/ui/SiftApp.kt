@@ -1,0 +1,584 @@
+package ir.sift.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
+import ir.sift.app.R
+import ir.sift.app.data.SiftRecord
+
+private enum class SiftDestination {
+    Feed,
+    Updates,
+    Watchlist,
+    Settings
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SiftApp(viewModel: SiftViewModel = viewModel()) {
+    val context = LocalContext.current
+    var onboardingComplete by rememberSaveable {
+        mutableStateOf(
+            context.getSharedPreferences(PREFERENCES_NAME, 0)
+                .getBoolean(ONBOARDING_COMPLETE_KEY, false)
+        )
+    }
+
+    if (!onboardingComplete) {
+        OnboardingScreen {
+            context.getSharedPreferences(PREFERENCES_NAME, 0)
+                .edit()
+                .putBoolean(ONBOARDING_COMPLETE_KEY, true)
+                .apply()
+            onboardingComplete = true
+        }
+        return
+    }
+
+    var destination by rememberSaveable { mutableStateOf(SiftDestination.Feed) }
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val severity by viewModel.severity.collectAsStateWithLifecycle()
+    val records = viewModel.records.collectAsLazyPagingItems()
+    val selectedRecordId by viewModel.selectedRecordId.collectAsStateWithLifecycle()
+    val selectedRecord by viewModel.selectedRecord.collectAsStateWithLifecycle()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        if (selectedRecordId != null) {
+                            selectedRecord?.id ?: stringResource(R.string.record_details)
+                        } else {
+                            destinationTitle(destination)
+                        },
+                        style = if (selectedRecordId != null) {
+                            MaterialTheme.typography.titleMedium.merge(
+                                TextStyle(textDirection = TextDirection.ContentOrLtr)
+                            )
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        }
+                    )
+                },
+                navigationIcon = {
+                    if (selectedRecordId != null) {
+                        IconButton(onClick = viewModel::closeRecord) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = stringResource(R.string.back)
+                            )
+                        }
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            if (selectedRecordId == null) {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = destination == SiftDestination.Feed,
+                        onClick = {
+                            destination = SiftDestination.Feed
+                            viewModel.setBookmarksOnly(false)
+                            viewModel.setUnreadOnly(false)
+                        },
+                        icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                        label = { Text(stringResource(R.string.feed_title)) }
+                    )
+                    NavigationBarItem(
+                        selected = destination == SiftDestination.Updates,
+                        onClick = {
+                            destination = SiftDestination.Updates
+                            viewModel.setBookmarksOnly(false)
+                            viewModel.setUnreadOnly(true)
+                        },
+                        icon = { Icon(Icons.Outlined.NotificationsNone, contentDescription = null) },
+                        label = { Text(stringResource(R.string.updates_title)) }
+                    )
+                    NavigationBarItem(
+                        selected = destination == SiftDestination.Watchlist,
+                        onClick = {
+                            destination = SiftDestination.Watchlist
+                            viewModel.setBookmarksOnly(true)
+                            viewModel.setUnreadOnly(false)
+                        },
+                        icon = { Icon(Icons.Outlined.BookmarkBorder, contentDescription = null) },
+                        label = { Text(stringResource(R.string.watchlist_title)) }
+                    )
+                    NavigationBarItem(
+                        selected = destination == SiftDestination.Settings,
+                        onClick = {
+                            destination = SiftDestination.Settings
+                            viewModel.setBookmarksOnly(false)
+                            viewModel.setUnreadOnly(false)
+                        },
+                        icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                        label = { Text(stringResource(R.string.settings_title)) }
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        when {
+            selectedRecordId != null -> {
+                RecordDetails(
+                    record = selectedRecord,
+                    onBookmark = viewModel::setBookmarked,
+                    onReadStateChange = viewModel::setRead,
+                    modifier = Modifier.padding(padding)
+                )
+            }
+
+            destination == SiftDestination.Settings -> {
+                SettingsScreen(modifier = Modifier.padding(padding))
+            }
+
+            else -> {
+                RecordListScreen(
+                    destination = destination,
+                    query = query,
+                    severity = severity,
+                    records = records,
+                    onQueryChange = viewModel::setQuery,
+                    onSeverityChange = viewModel::setSeverity,
+                    onOpenRecord = viewModel::openRecord,
+                    onBookmark = viewModel::setBookmarked,
+                    modifier = Modifier.padding(padding)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun destinationTitle(destination: SiftDestination) = when (destination) {
+    SiftDestination.Feed -> stringResource(R.string.feed_title)
+    SiftDestination.Updates -> stringResource(R.string.updates_title)
+    SiftDestination.Watchlist -> stringResource(R.string.watchlist_title)
+    SiftDestination.Settings -> stringResource(R.string.settings_title)
+}
+
+@Composable
+private fun OnboardingScreen(onContinue: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.Start
+    ) {
+        Text("SIFT", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text(
+            text = stringResource(R.string.onboarding_title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(top = 20.dp)
+        )
+        Text(
+            text = stringResource(R.string.onboarding_body),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)
+        )
+        TextButton(onClick = onContinue) {
+            Text(stringResource(R.string.continue_label))
+        }
+    }
+}
+
+@Composable
+private fun RecordListScreen(
+    destination: SiftDestination,
+    query: String,
+    severity: String,
+    records: LazyPagingItems<SiftRecord>,
+    onQueryChange: (String) -> Unit,
+    onSeverityChange: (String) -> Unit,
+    onOpenRecord: (String) -> Unit,
+    onBookmark: (String, Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.offline_ready),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+        )
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            singleLine = true
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 8.dp)
+        ) {
+            items(SEVERITY_FILTERS) { filter ->
+                FilterChip(
+                    selected = severity == filter.value,
+                    onClick = { onSeverityChange(filter.value) },
+                    label = { Text(stringResource(filter.labelResource)) }
+                )
+            }
+        }
+        if (destination == SiftDestination.Updates) {
+            Text(
+                text = stringResource(R.string.unread_updates_description),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+        when {
+            records.loadState.refresh is LoadState.Loading -> LoadingState()
+            records.loadState.refresh is LoadState.Error -> {
+                ErrorState(
+                    text = stringResource(R.string.load_error),
+                    onRetry = records::retry
+                )
+            }
+
+            records.itemCount == 0 -> {
+                EmptyState(
+                    text = when (destination) {
+                        SiftDestination.Watchlist -> stringResource(R.string.empty_watchlist)
+                        SiftDestination.Updates -> stringResource(R.string.empty_updates)
+                        else -> stringResource(R.string.empty_search)
+                    }
+                )
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(
+                        count = records.itemCount,
+                        key = records.itemKey { it.id }
+                    ) { index ->
+                        records[index]?.let { record ->
+                            RecordCard(
+                                record = record,
+                                onOpen = { onOpenRecord(record.id) },
+                                onBookmark = { onBookmark(record.id, !record.bookmarked) }
+                            )
+                        }
+                    }
+                    when (records.loadState.append) {
+                        is LoadState.Loading -> item { LoadingState() }
+                        is LoadState.Error -> item {
+                            ErrorState(
+                                text = stringResource(R.string.load_more_error),
+                                onRetry = records::retry
+                            )
+                        }
+
+                        else -> Unit
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordCard(
+    record: SiftRecord,
+    onOpen: () -> Unit,
+    onBookmark: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = 1.dp,
+        onClick = onOpen
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = record.id,
+                    style = MaterialTheme.typography.labelLarge.merge(
+                        TextStyle(textDirection = TextDirection.ContentOrLtr)
+                    ),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = record.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(record.description, style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SeverityLabel(record.severity)
+                    if (record.isSynthetic) {
+                        Text(
+                            text = stringResource(R.string.synthetic_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onBookmark) {
+                Icon(
+                    imageVector = if (record.bookmarked) {
+                        Icons.Outlined.Bookmark
+                    } else {
+                        Icons.Outlined.BookmarkBorder
+                    },
+                    contentDescription = stringResource(
+                        if (record.bookmarked) R.string.remove_bookmark else R.string.add_bookmark
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordDetails(
+    record: SiftRecord?,
+    onBookmark: (String, Boolean) -> Unit,
+    onReadStateChange: (String, Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (record == null) {
+        Column(
+            modifier = modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            text = record.title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SeverityLabel(record.severity)
+            if (record.isSynthetic) {
+                Text(
+                    text = stringResource(R.string.synthetic_badge),
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+        }
+        Text(record.description, style = MaterialTheme.typography.bodyLarge)
+        MetadataRow(stringResource(R.string.record_id), record.id, ltr = true)
+        MetadataRow(stringResource(R.string.source_label), record.sourceId, ltr = true)
+        MetadataRow(stringResource(R.string.published_label), record.publishedAt, ltr = true)
+        MetadataRow(stringResource(R.string.updated_label), record.updatedAt, ltr = true)
+        if (record.isSynthetic) {
+            Text(
+                text = stringResource(R.string.synthetic_disclaimer),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { onBookmark(record.id, !record.bookmarked) }) {
+                Icon(
+                    imageVector = if (record.bookmarked) {
+                        Icons.Outlined.Bookmark
+                    } else {
+                        Icons.Outlined.BookmarkBorder
+                    },
+                    contentDescription = null
+                )
+                Text(
+                    stringResource(
+                        if (record.bookmarked) R.string.remove_bookmark else R.string.add_bookmark
+                    ),
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            TextButton(onClick = { onReadStateChange(record.id, !record.isRead) }) {
+                Text(
+                    stringResource(
+                        if (record.isRead) R.string.mark_unread else R.string.mark_read
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetadataRow(label: String, value: String, ltr: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+        Text(
+            text = value,
+            style = if (ltr) {
+                MaterialTheme.typography.bodyMedium.merge(
+                    TextStyle(textDirection = TextDirection.ContentOrLtr)
+                )
+            } else {
+                MaterialTheme.typography.bodyMedium
+            }
+        )
+    }
+}
+
+@Composable
+private fun SeverityLabel(severity: String) {
+    val resource = when (severity.lowercase()) {
+        "critical" -> R.string.severity_critical
+        "high" -> R.string.severity_high
+        "medium" -> R.string.severity_medium
+        "low" -> R.string.severity_low
+        else -> R.string.severity_unknown
+    }
+    Text(
+        text = stringResource(resource),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.secondary
+    )
+}
+
+@Composable
+private fun EmptyState(text: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun LoadingState() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        CircularProgressIndicator()
+        Text(
+            text = stringResource(R.string.loading),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun ErrorState(text: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Button(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) {
+            Text(stringResource(R.string.retry))
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(stringResource(R.string.settings_data_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.settings_data_body), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.settings_sync_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.settings_sync_body), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.settings_language_body), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private data class SeverityFilter(val value: String, val labelResource: Int)
+
+private val SEVERITY_FILTERS = listOf(
+    SeverityFilter("", R.string.filter_all),
+    SeverityFilter("critical", R.string.severity_critical),
+    SeverityFilter("high", R.string.severity_high),
+    SeverityFilter("medium", R.string.severity_medium),
+    SeverityFilter("low", R.string.severity_low),
+    SeverityFilter("unknown", R.string.severity_unknown)
+)
+
+private const val PREFERENCES_NAME = "sift_preferences"
+private const val ONBOARDING_COMPLETE_KEY = "onboarding_complete"

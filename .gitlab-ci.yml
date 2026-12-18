@@ -1,0 +1,29 @@
+image:
+  name: ghcr.io/cirruslabs/android-sdk:35
+  entrypoint: [""]
+
+stages:
+  - android
+
+variables:
+  GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+
+cache:
+  key: "android-gradle-$CI_COMMIT_REF_SLUG"
+  paths:
+    - .gradle/caches/
+    - .gradle/wrapper/
+
+android-debug-apk:
+  stage: android
+  script:
+    - cd android
+    - ./gradlew --no-daemon testDebugUnitTest assembleDebugAndroidTest assembleDebug
+  artifacts:
+    name: "sift-debug-$CI_COMMIT_SHORT_SHA"
+    expire_in: 30 days
+    paths:
+      - android/app/build/outputs/apk/debug/app-debug.apk
+    reports:
+      junit:
+        - android/app/build/test-results/testDebugUnitTest/*.xml
