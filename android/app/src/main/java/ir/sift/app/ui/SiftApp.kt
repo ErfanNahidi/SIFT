@@ -62,10 +62,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import android.app.Activity
 import android.app.LocaleManager
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.LoadState
@@ -74,6 +81,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import ir.sift.app.R
 import ir.sift.app.data.SiftRecord
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.BorderStroke
@@ -101,6 +109,30 @@ fun SiftApp(
         )
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    val manageNotifications = {
+        val needsPermission = Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        val prompted = context.getSharedPreferences(PREFERENCES_NAME, 0)
+            .getBoolean(NOTIFICATION_PROMPTED_KEY, false)
+        if (needsPermission && !prompted) {
+            context.getSharedPreferences(PREFERENCES_NAME, 0).edit()
+                .putBoolean(NOTIFICATION_PROMPTED_KEY, true).apply()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            )
+        }
+    }
+    LaunchedEffect(onboardingComplete) {
+        if (onboardingComplete) viewModel.syncNow()
+    }
+
     if (!onboardingComplete) {
         OnboardingScreen {
             context.getSharedPreferences(PREFERENCES_NAME, 0)
@@ -119,6 +151,7 @@ fun SiftApp(
     val selectedRecordId by viewModel.selectedRecordId.collectAsStateWithLifecycle()
     val selectedRecord by viewModel.selectedRecord.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -160,6 +193,23 @@ fun SiftApp(
                                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                                 contentDescription = stringResource(R.string.back)
                             )
+                        }
+                    }
+                },
+                actions = {
+                    if (selectedRecordId == null && destination != SiftDestination.Settings) {
+                        IconButton(
+                            onClick = viewModel::syncNow,
+                            enabled = syncState != SyncState.Syncing
+                        ) {
+                            if (syncState == SyncState.Syncing) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    Icons.Outlined.Sync,
+                                    contentDescription = stringResource(R.string.sync_now)
+                                )
+                            }
                         }
                     }
                 }
@@ -232,6 +282,9 @@ fun SiftApp(
                     onLanguageChange = { setAppLanguage(context, it) },
                     updateState = updateState,
                     onCheckForUpdates = viewModel::checkForUpdates,
+                    syncState = syncState,
+                    onSyncNow = viewModel::syncNow,
+                    onManageNotifications = manageNotifications,
                     modifier = Modifier.padding(padding)
                 )
             }
@@ -246,6 +299,8 @@ fun SiftApp(
                     onSeverityChange = viewModel::setSeverity,
                     onOpenRecord = viewModel::openRecord,
                     onBookmark = viewModel::setBookmarked,
+                    syncState = syncState,
+                    onSyncNow = viewModel::syncNow,
                     modifier = Modifier.padding(padding)
                 )
             }
@@ -305,6 +360,8 @@ private fun RecordListScreen(
     onSeverityChange: (String) -> Unit,
     onOpenRecord: (String) -> Unit,
     onBookmark: (String, Boolean) -> Unit,
+    syncState: SyncState,
+    onSyncNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -312,12 +369,6 @@ private fun RecordListScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Text(
-            text = stringResource(R.string.offline_ready),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)
-        )
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -325,7 +376,7 @@ private fun RecordListScreen(
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             placeholder = { Text(stringResource(R.string.search_hint)) },
             singleLine = true,
-            shape = RoundedCornerShape(18.dp)
+            shape = RoundedCornerShape(14.dp)
         )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -361,7 +412,8 @@ private fun RecordListScreen(
                         SiftDestination.Watchlist -> stringResource(R.string.empty_watchlist)
                         SiftDestination.Updates -> stringResource(R.string.empty_updates)
                         else -> stringResource(R.string.empty_search)
-                    }
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -420,19 +472,30 @@ private fun RecordCard(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = record.id,
-                    style = MaterialTheme.typography.labelLarge.merge(
-                        TextStyle(textDirection = TextDirection.ContentOrLtr)
-                    ),
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = record.id,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge.merge(
+                            TextStyle(textDirection = TextDirection.ContentOrLtr)
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    SeverityLabel(record.severity)
+                }
                 Text(
                     text = record.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = if (record.isRead) FontWeight.Medium else FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     record.description,
@@ -441,15 +504,12 @@ private fun RecordCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SeverityLabel(record.severity)
-                    if (record.isSynthetic) {
-                        Text(
-                            text = stringResource(R.string.synthetic_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
+                if (record.isSynthetic) {
+                    Text(
+                        text = stringResource(R.string.synthetic_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
                 }
             }
             IconButton(onClick = onBookmark) {
@@ -493,23 +553,31 @@ private fun RecordDetails(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = record.title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SeverityLabel(record.severity)
-            if (record.isSynthetic) {
-                Text(
-                    text = stringResource(R.string.synthetic_badge),
-                    color = MaterialTheme.colorScheme.tertiary
-                )
-            }
+            Text(
+                text = record.id,
+                style = MaterialTheme.typography.labelLarge.merge(
+                    TextStyle(textDirection = TextDirection.ContentOrLtr)
+                ),
+                color = MaterialTheme.colorScheme.primary
+            )
         }
+        Text(record.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (record.isSynthetic) {
+            Text(stringResource(R.string.synthetic_badge), color = MaterialTheme.colorScheme.tertiary)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(record.description, style = MaterialTheme.typography.bodyLarge)
-        MetadataRow(stringResource(R.string.record_id), record.id, ltr = true)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         MetadataRow(stringResource(R.string.source_label), record.sourceId, ltr = true)
+        if (record.sourceId == "nvd") {
+            Text(
+                stringResource(R.string.nvd_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         MetadataRow(stringResource(R.string.published_label), record.publishedAt, ltr = true)
         MetadataRow(stringResource(R.string.updated_label), record.updatedAt, ltr = true)
         if (record.isSynthetic) {
@@ -519,8 +587,8 @@ private fun RecordDetails(
                 color = MaterialTheme.colorScheme.error
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { onBookmark(record.id, !record.bookmarked) }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { onBookmark(record.id, !record.bookmarked) }) {
                 Icon(
                     imageVector = if (record.bookmarked) {
                         Icons.Outlined.Bookmark
@@ -529,12 +597,8 @@ private fun RecordDetails(
                     },
                     contentDescription = null
                 )
-                Text(
-                    stringResource(
-                        if (record.bookmarked) R.string.remove_bookmark else R.string.add_bookmark
-                    ),
-                    modifier = Modifier.padding(start = 8.dp)
-                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(if (record.bookmarked) R.string.remove_bookmark else R.string.add_bookmark))
             }
             TextButton(onClick = { onReadStateChange(record.id, !record.isRead) }) {
                 Text(
@@ -566,29 +630,43 @@ private fun MetadataRow(label: String, value: String, ltr: Boolean) {
 
 @Composable
 private fun SeverityLabel(severity: String) {
-    val resource = when (severity.lowercase()) {
-        "critical" -> R.string.severity_critical
-        "high" -> R.string.severity_high
-        "medium" -> R.string.severity_medium
-        "low" -> R.string.severity_low
-        else -> R.string.severity_unknown
+    val (resource, container, foreground) = when (severity.lowercase()) {
+        "critical" -> Triple(R.string.severity_critical, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+        "high" -> Triple(R.string.severity_high, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+        "medium" -> Triple(R.string.severity_medium, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+        "low" -> Triple(R.string.severity_low, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+        else -> Triple(R.string.severity_unknown, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Text(
-        text = stringResource(resource),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.secondary
-    )
+    Surface(color = container, contentColor = foreground, shape = RoundedCornerShape(7.dp)) {
+        Text(
+            text = stringResource(resource),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
 }
 
 @Composable
-private fun EmptyState(text: String) {
+private fun EmptyState(text: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text, style = MaterialTheme.typography.bodyLarge)
+        Icon(
+            Icons.Outlined.Search,
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp)
+        )
     }
 }
 
@@ -631,6 +709,9 @@ private fun SettingsScreen(
     onLanguageChange: (String) -> Unit,
     updateState: AppUpdateState,
     onCheckForUpdates: () -> Unit,
+    syncState: SyncState,
+    onSyncNow: () -> Unit,
+    onManageNotifications: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -641,109 +722,155 @@ private fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Text(stringResource(R.string.theme_title), style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = themeMode == THEME_SYSTEM, onClick = { onThemeModeChange(THEME_SYSTEM) },
-                label = { Text(stringResource(R.string.theme_system)) })
-            FilterChip(selected = themeMode == THEME_LIGHT, onClick = { onThemeModeChange(THEME_LIGHT) },
-                label = { Text(stringResource(R.string.theme_light)) })
-            FilterChip(selected = themeMode == THEME_DARK, onClick = { onThemeModeChange(THEME_DARK) },
-                label = { Text(stringResource(R.string.theme_dark)) })
-        }
-        Text(stringResource(R.string.settings_data_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.settings_data_body), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(R.string.settings_sync_title), style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(top = 8.dp))
-        Text(stringResource(R.string.settings_sync_body), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(R.string.language_title), style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(top = 8.dp))
-        Text(stringResource(R.string.settings_language_body), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selectedLanguage == "en", onClick = { onLanguageChange("en") },
-                label = { Text(stringResource(R.string.language_english)) })
-            FilterChip(selected = selectedLanguage == "fa", onClick = { onLanguageChange("fa") },
-                label = { Text(stringResource(R.string.language_persian)) })
-        }
-        Text(stringResource(R.string.update_title), style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(top = 8.dp))
-        Text(stringResource(R.string.app_version, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(
-            onClick = onCheckForUpdates,
-            enabled = updateState != AppUpdateState.Checking
-        ) {
-            if (updateState == AppUpdateState.Checking) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.update_checking))
-            } else {
-                Text(stringResource(R.string.update_check))
+        SettingsSection(stringResource(R.string.theme_title)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = themeMode == THEME_SYSTEM, onClick = { onThemeModeChange(THEME_SYSTEM) },
+                    label = { Text(stringResource(R.string.theme_system)) })
+                FilterChip(selected = themeMode == THEME_LIGHT, onClick = { onThemeModeChange(THEME_LIGHT) },
+                    label = { Text(stringResource(R.string.theme_light)) })
+                FilterChip(selected = themeMode == THEME_DARK, onClick = { onThemeModeChange(THEME_DARK) },
+                    label = { Text(stringResource(R.string.theme_dark)) })
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(stringResource(R.string.language_title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_language_body), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedLanguage == "en", onClick = { onLanguageChange("en") },
+                    label = { Text(stringResource(R.string.language_english)) })
+                FilterChip(selected = selectedLanguage == "fa", onClick = { onLanguageChange("fa") },
+                    label = { Text(stringResource(R.string.language_persian)) })
             }
         }
-        when (val state = updateState) {
-            AppUpdateState.Idle, AppUpdateState.Checking -> Unit
-            AppUpdateState.Current -> Text(stringResource(R.string.update_current),
-                color = MaterialTheme.colorScheme.secondary)
-            AppUpdateState.Error -> Text(stringResource(R.string.update_error),
-                color = MaterialTheme.colorScheme.error)
-            is AppUpdateState.Available -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.update_available, state.version),
-                    color = MaterialTheme.colorScheme.secondary)
-                Button(onClick = {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(state.downloadUrl)))
-                }) {
-                    Text(stringResource(R.string.update_download))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        SettingsSection(stringResource(R.string.settings_sync_title)) {
+            Text(stringResource(R.string.settings_data_body), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.settings_sync_body), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SyncControl(syncState = syncState, onSyncNow = onSyncNow)
+            Text(stringResource(R.string.notifications_settings_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = onManageNotifications) {
+                Icon(Icons.Outlined.NotificationsNone, contentDescription = null)
+                Text(stringResource(R.string.notifications_manage), modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        SettingsSection(stringResource(R.string.update_title)) {
+            Text(stringResource(R.string.app_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(
+                onClick = onCheckForUpdates,
+                enabled = updateState != AppUpdateState.Checking
+            ) {
+                if (updateState == AppUpdateState.Checking) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.update_checking))
+                } else {
+                    Text(stringResource(R.string.update_check))
+                }
+            }
+            when (val state = updateState) {
+                AppUpdateState.Idle, AppUpdateState.Checking -> Unit
+                AppUpdateState.Current -> Text(stringResource(R.string.update_current),
+                    color = MaterialTheme.colorScheme.primary)
+                AppUpdateState.Error -> Text(stringResource(R.string.update_error),
+                    color = MaterialTheme.colorScheme.error)
+                is AppUpdateState.Available -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.update_available, state.version),
+                        color = MaterialTheme.colorScheme.primary)
+                    Button(onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(state.downloadUrl)))
+                    }) {
+                        Text(stringResource(R.string.update_download))
+                    }
                 }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant,
             modifier = Modifier.padding(vertical = 8.dp))
-        Text(stringResource(R.string.developer_title), style = MaterialTheme.typography.titleMedium)
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(R.drawable.erfan_avatar),
-                        contentDescription = stringResource(R.string.developer_title),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.made_with_heart),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Button(
-                    onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL)))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.Star, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.github_star_cta))
-                }
-                Text(
-                    text = PROJECT_URL.removePrefix("https://"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+        SettingsSection(stringResource(R.string.developer_title)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(R.drawable.erfan_avatar),
+                    contentDescription = stringResource(R.string.developer_title),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                 )
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.made_with_heart),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold)
             }
+                Text(
+                    stringResource(R.string.copyright_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            TextButton(onClick = {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL)))
+            }) {
+                Icon(Icons.Outlined.Star, contentDescription = null)
+                Text(stringResource(R.string.github_star_cta), modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        content()
+    }
+}
+
+@Composable
+private fun SyncControl(syncState: SyncState, onSyncNow: () -> Unit) {
+    val stateText = when (syncState) {
+        SyncState.Idle -> stringResource(R.string.sync_ready)
+        SyncState.Syncing -> stringResource(R.string.sync_in_progress)
+        SyncState.Error -> stringResource(R.string.sync_failed)
+        is SyncState.Success -> if (syncState.added > 0) {
+            stringResource(R.string.sync_success_new, syncState.added, syncState.fetched)
+        } else {
+            stringResource(R.string.sync_success, syncState.fetched)
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = stateText,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (syncState == SyncState.Error) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Button(onClick = onSyncNow, enabled = syncState != SyncState.Syncing) {
+            if (syncState == SyncState.Syncing) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            } else {
+                Icon(Icons.Outlined.Sync, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(stringResource(if (syncState == SyncState.Syncing) R.string.sync_in_progress else R.string.sync_now))
         }
     }
 }
@@ -771,6 +898,7 @@ private val SEVERITY_FILTERS = listOf(
 private const val PREFERENCES_NAME = "sift_preferences"
 private const val ONBOARDING_COMPLETE_KEY = "onboarding_complete"
 private const val APP_LANGUAGE_KEY = "app_language"
+private const val NOTIFICATION_PROMPTED_KEY = "notification_permission_prompted"
 private const val PROJECT_URL = "https://github.com/ErfanNahidi/SIFT"
 private const val THEME_SYSTEM = "system"
 private const val THEME_LIGHT = "light"

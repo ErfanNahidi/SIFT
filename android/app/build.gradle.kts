@@ -5,6 +5,14 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val signingValues = listOf(
+    System.getenv("SIFT_STORE_FILE"),
+    System.getenv("SIFT_STORE_PASSWORD"),
+    System.getenv("SIFT_KEY_ALIAS"),
+    System.getenv("SIFT_KEY_PASSWORD")
+)
+val releaseSigningConfigured = signingValues.all { !it.isNullOrBlank() }
+
 android {
     namespace = "ir.sift.app"
     compileSdk = 35
@@ -14,20 +22,14 @@ android {
         applicationId = "ir.sift.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.0.11-alpha"
+        versionCode = 5
+        versionName = "0.1-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    val signingValues = listOf(
-        System.getenv("SIFT_STORE_FILE"),
-        System.getenv("SIFT_STORE_PASSWORD"),
-        System.getenv("SIFT_KEY_ALIAS"),
-        System.getenv("SIFT_KEY_PASSWORD")
-    )
     signingConfigs {
         create("release") {
-            if (signingValues.all { !it.isNullOrBlank() }) {
+            if (releaseSigningConfigured) {
                 storeFile = file(signingValues[0]!!)
                 storePassword = signingValues[1]
                 keyAlias = signingValues[2]
@@ -38,11 +40,9 @@ android {
 
     buildTypes {
         release {
-            if (signingValues.all { !it.isNullOrBlank() }) {
-                signingConfig = signingConfigs.getByName("release")
-            } else {
-                signingConfig = signingConfigs.getByName("debug")
-            }
+            signingConfig = if (releaseSigningConfigured) {
+                signingConfigs.getByName("release")
+            } else null
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -66,6 +66,26 @@ android {
     }
 }
 
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    doLast {
+        if (!releaseSigningConfigured) {
+            throw GradleException(
+                "Release APKs require SIFT_STORE_FILE, SIFT_STORE_PASSWORD, SIFT_KEY_ALIAS, and SIFT_KEY_PASSWORD."
+            )
+        }
+        if (!project.file(signingValues[0]!!).isFile) {
+            throw GradleException("The configured SIFT_STORE_FILE does not exist.")
+        }
+    }
+}
+tasks.configureEach {
+    if (name == "packageRelease" || name == "packageReleaseBundle" ||
+        (name.startsWith("package") && name.contains("Release") && name.endsWith("Apk"))
+    ) {
+        dependsOn(validateReleaseSigning)
+    }
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
 
@@ -74,6 +94,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     implementation("androidx.paging:paging-runtime:3.3.2")
     implementation("androidx.paging:paging-compose:3.3.2")

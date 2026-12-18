@@ -36,6 +36,18 @@ interface SiftDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(records: List<SiftRecord>)
 
+    @Query("SELECT * FROM sift_records WHERE id IN (:ids)")
+    suspend fun getRecordsByIds(ids: List<String>): List<SiftRecord>
+
+    @Query("DELETE FROM sift_records WHERE isSynthetic = 1")
+    suspend fun deleteSyntheticRecords(): Int
+
+    @Query("SELECT id FROM sift_records WHERE isSynthetic = 0")
+    suspend fun getAllRemoteRecordIds(): List<String>
+
+    @Query("DELETE FROM sift_records WHERE id IN (:ids)")
+    suspend fun deleteRecordsByIds(ids: List<String>): Int
+
     @Query("UPDATE sift_records SET bookmarked = :bookmarked WHERE id = :id")
     suspend fun setBookmarked(id: String, bookmarked: Boolean): Int
 

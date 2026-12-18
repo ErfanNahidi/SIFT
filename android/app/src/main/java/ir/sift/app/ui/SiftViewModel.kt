@@ -10,6 +10,8 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import ir.sift.app.data.SiftDatabase
 import ir.sift.app.data.SiftRecord
+import ir.sift.app.notifications.SiftNotifications
+import ir.sift.app.sync.SiftSyncEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URISyntaxException
 import java.net.URL
 
 class SiftViewModel(application: Application) : AndroidViewModel(application) {
@@ -43,6 +47,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
+
+    private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
+    val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
     val selectedRecordId: StateFlow<String?> = _selectedRecordId.asStateFlow()
 
@@ -118,10 +125,26 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun syncNow() {
+        if (_syncState.value == SyncState.Syncing) return
+        _syncState.value = SyncState.Syncing
+        viewModelScope.launch {
+            try {
+                val result = SiftSyncEngine.sync(getApplication())
+                if (result.addedCount > 0) {
+                    SiftNotifications.showNewCves(getApplication(), result.addedCount)
+                }
+                _syncState.value = SyncState.Success(result.addedCount, result.fetchedCount)
+            } catch (_: Exception) {
+                _syncState.value = SyncState.Error
+            }
+        }
+    }
+
     fun checkForUpdates() {
         if (_updateState.value == AppUpdateState.Checking) return
+        _updateState.value = AppUpdateState.Checking
         viewModelScope.launch {
-            _updateState.value = AppUpdateState.Checking
             _updateState.value = try {
                 withContext(Dispatchers.IO) { fetchUpdateState() }
             } catch (_: Exception) {
@@ -147,13 +170,15 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
                 val tag = release.optString("tag_name")
                 if (!isNewerVersion(tag, BuildConfig.VERSION_NAME)) continue
 
-                var downloadUrl = release.optString("html_url")
+                var downloadUrl = trustedGitHubReleaseUrl(release.optString("html_url")) ?: continue
                 val assets = release.optJSONArray("assets") ?: JSONArray()
                 for (assetIndex in 0 until assets.length()) {
                     val asset = assets.getJSONObject(assetIndex)
                     val name = asset.optString("name")
                     if (name.endsWith(".apk", ignoreCase = true)) {
-                        downloadUrl = asset.optString("browser_download_url", downloadUrl)
+                        downloadUrl = trustedGitHubReleaseUrl(
+                            asset.optString("browser_download_url")
+                        ) ?: downloadUrl
                         break
                     }
                 }
@@ -195,10 +220,31 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     }
 }
 
+internal fun trustedGitHubReleaseUrl(value: String): String? {
+    val uri = try {
+        URI(value)
+    } catch (_: URISyntaxException) {
+        return null
+    }
+    if (uri.scheme?.equals("https", ignoreCase = true) != true ||
+        uri.host?.equals("github.com", ignoreCase = true) != true ||
+        uri.rawUserInfo != null ||
+        (uri.port != -1 && uri.port != 443)
+    ) return null
+    return uri.toASCIIString()
+}
+
 sealed interface AppUpdateState {
     data object Idle : AppUpdateState
     data object Checking : AppUpdateState
     data object Current : AppUpdateState
     data object Error : AppUpdateState
     data class Available(val version: String, val downloadUrl: String) : AppUpdateState
+}
+
+sealed interface SyncState {
+    data object Idle : SyncState
+    data object Syncing : SyncState
+    data object Error : SyncState
+    data class Success(val added: Int, val fetched: Int) : SyncState
 }

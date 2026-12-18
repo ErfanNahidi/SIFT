@@ -1,0 +1,152 @@
+package ir.sift.app.sync
+
+import android.content.Context
+import ir.sift.app.BuildConfig
+import ir.sift.app.data.SiftDatabase
+import ir.sift.app.data.SiftRecord
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import androidx.room.withTransaction
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+
+data class SiftSyncResult(
+    val addedCount: Int,
+    val fetchedCount: Int,
+    val datasetVersion: Int
+)
+
+object SiftSyncEngine {
+    private const val PREFERENCES = "sift_sync_state"
+    private const val LAST_DATASET_VERSION = "github_dataset_version"
+    private const val DATABASE_BATCH_SIZE = 900
+    private const val MAX_JSON_RESPONSE_BYTES = 8 * 1024 * 1024
+    private const val DATASET_URL = "https://raw.githubusercontent.com/ErfanNahidi/SIFT-Database/develop/snapshots/latest.json"
+    private val syncMutex = Mutex()
+
+    suspend fun sync(context: Context): SiftSyncResult = syncMutex.withLock {
+        withContext(Dispatchers.IO) { syncBlocking(context.applicationContext) }
+    }
+
+    private suspend fun syncBlocking(context: Context): SiftSyncResult {
+        val database = SiftDatabase.get(context)
+        val dao = database.siftDao()
+        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val savedDatasetVersion = preferences.getInt(LAST_DATASET_VERSION, -1)
+        val snapshot = getJson(DATASET_URL)
+        val datasetVersion = snapshot.optInt("dataset_version", 0)
+        if (datasetVersion > 0 && savedDatasetVersion == datasetVersion) {
+            dao.deleteSyntheticRecords()
+            return SiftSyncResult(0, 0, datasetVersion)
+        }
+
+        val remoteRecords = snapshot.optJSONArray("records")
+            ?: throw IOException("GitHub dataset snapshot has no records array")
+        val mapped = ArrayList<SiftRecord>(remoteRecords.length())
+        for (index in 0 until remoteRecords.length()) {
+            val envelope = remoteRecords.getJSONObject(index)
+            if (envelope.optJSONArray("source_ids")?.optString(0) == "synthetic-fixture") continue
+            envelope.toSiftRecord()?.let(mapped::add)
+        }
+
+        var addedCount = 0
+        database.withTransaction {
+            for (batch in mapped.chunked(DATABASE_BATCH_SIZE)) {
+                val existing = dao.getRecordsByIds(batch.map { it.id }).associateBy { it.id }
+                val merged = batch.map { incoming ->
+                    val old = existing[incoming.id]
+                    if (old == null) addedCount++
+                    incoming.copy(
+                        bookmarked = old?.bookmarked ?: false,
+                        isRead = old?.isRead ?: false
+                    )
+                }
+                dao.upsertAll(merged)
+            }
+            val retainedIds = mapped.mapTo(HashSet()) { it.id }
+            val staleIds = dao.getAllRemoteRecordIds().filterNot(retainedIds::contains)
+            for (batch in staleIds.chunked(DATABASE_BATCH_SIZE)) {
+                dao.deleteRecordsByIds(batch)
+            }
+            dao.deleteSyntheticRecords()
+        }
+        preferences.edit().putInt(LAST_DATASET_VERSION, datasetVersion).apply()
+        return SiftSyncResult(
+            addedCount = addedCount,
+            fetchedCount = mapped.size,
+            datasetVersion = datasetVersion
+        )
+    }
+
+    private fun JSONObject.toSiftRecord(): SiftRecord? {
+        val id = optString("record_id").takeIf { it.isNotBlank() } ?: return null
+        val data = optJSONObject("data") ?: return null
+        val severity = data.optString("severity", "unknown").lowercase().let {
+            if (it == "none") "unknown" else it
+        }
+        val sources = optJSONArray("source_ids")
+        val sourceId = sources?.optString(0)?.takeIf { it.isNotBlank() } ?: "unknown"
+        return SiftRecord(
+            id = id,
+            title = data.optString("title", id).ifBlank { id },
+            description = data.optString("description", ""),
+            severity = severity,
+            sourceId = sourceId,
+            publishedAt = optString("published_at", ""),
+            updatedAt = optString("updated_at", ""),
+            isSynthetic = false
+        )
+    }
+
+    private fun getJson(url: String): JSONObject {
+        val endpoint = URL(url)
+        if (!endpoint.protocol.equals("https", ignoreCase = true)) {
+            throw IOException("SIFT API must use HTTPS")
+        }
+        val connection = endpoint.openConnection() as? HttpsURLConnection
+            ?: throw IOException("SIFT API connection is not HTTPS")
+        connection.connectTimeout = 12_000
+        connection.readTimeout = 20_000
+        connection.requestMethod = "GET"
+        connection.instanceFollowRedirects = false
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("User-Agent", "SIFT-Android/${BuildConfig.VERSION_NAME}")
+        try {
+            val status = connection.responseCode
+            if (status != HttpURLConnection.HTTP_OK) {
+                throw IOException("SIFT dataset returned HTTP $status")
+            }
+            if (connection.contentLengthLong > MAX_JSON_RESPONSE_BYTES) {
+                throw IOException("SIFT dataset response exceeds the size limit")
+            }
+            val body = connection.inputStream.use(::readBoundedResponse)
+            return JSONObject(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readBoundedResponse(input: InputStream): String {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var totalBytes = 0
+        while (true) {
+            val bytesRead = input.read(buffer)
+            if (bytesRead == -1) break
+            totalBytes += bytesRead
+            if (totalBytes > MAX_JSON_RESPONSE_BYTES) {
+                throw IOException("SIFT dataset response exceeds the size limit")
+            }
+            output.write(buffer, 0, bytesRead)
+        }
+        return String(output.toByteArray(), Charsets.UTF_8)
+    }
+}
