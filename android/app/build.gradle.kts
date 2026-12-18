@@ -22,8 +22,8 @@ android {
         applicationId = "ir.sift.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.1-alpha.2"
+        versionCode = 8
+        versionName = "0.1-alpha.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
