@@ -75,14 +75,7 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         _affectedProduct,
         _bookmarksOnly,
         _unreadOnly
-    ) { values ->
-        val query = values[0] as String
-        val severity = values[1] as String
-        val sourceId = values[2] as String
-        val minimumCvss = values[3] as Float
-        val affectedProduct = values[4] as String
-        val bookmarksOnly = values[5] as Boolean
-        val unreadOnly = values[6] as Boolean
+    ) { query, severity, sourceId, minimumCvss, affectedProduct, bookmarksOnly, unreadOnly ->
         RecordFilter(query.trim(), severity, sourceId, minimumCvss, affectedProduct, bookmarksOnly, unreadOnly)
     }.flatMapLatest { filter ->
         Pager(

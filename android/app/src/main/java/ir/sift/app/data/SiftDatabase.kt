@@ -22,9 +22,21 @@ abstract class SiftDatabase : RoomDatabase() {
                     SiftDatabase::class.java,
                     "sift.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_1_3, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
+            }
+        }
+
+        private val MIGRATION_1_3 = object : Migration(1, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sift_records ADD COLUMN isRead INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE sift_records ADD COLUMN cvss REAL")
+                db.execSQL("ALTER TABLE sift_records ADD COLUMN affectedProducts TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sift_records_bookmarked ON sift_records(bookmarked)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sift_records_isRead ON sift_records(isRead)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sift_records_severity ON sift_records(severity)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sift_records_updatedAt ON sift_records(updatedAt)")
             }
         }
 
