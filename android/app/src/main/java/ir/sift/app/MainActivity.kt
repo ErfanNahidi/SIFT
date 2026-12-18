@@ -14,7 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                 THEME_DARK -> true
                 else -> isSystemInDarkTheme()
             }
-            SideEffect {
+            DisposableEffect(darkTheme) {
                 enableEdgeToEdge(
                     statusBarStyle = if (darkTheme) {
                         SystemBarStyle.dark(AndroidColor.BLACK)
@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                         SystemBarStyle.light(AndroidColor.WHITE, AndroidColor.BLACK)
                     }
                 )
+                onDispose { }
             }
             SiftTheme(darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
