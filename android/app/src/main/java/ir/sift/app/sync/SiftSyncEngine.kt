@@ -145,7 +145,7 @@ object SiftSyncEngine {
         try {
             val status = connection.responseCode
             if (status == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                return SnapshotResponse("", connection.headerField("ETag") ?: savedEtag, true)
+                return SnapshotResponse("", connection.getHeaderField("ETag") ?: savedEtag, true)
             }
             if (status != HttpURLConnection.HTTP_OK) {
                 throw IOException("SIFT dataset returned HTTP $status")
@@ -154,7 +154,7 @@ object SiftSyncEngine {
                 throw IOException("SIFT dataset response exceeds the size limit")
             }
             val body = connection.inputStream.use(::readBoundedResponse)
-            return SnapshotResponse(body, connection.headerField("ETag"), false)
+            return SnapshotResponse(body, connection.getHeaderField("ETag"), false)
         } finally {
             connection.disconnect()
         }

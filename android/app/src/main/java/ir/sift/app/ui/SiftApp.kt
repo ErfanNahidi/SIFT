@@ -367,6 +367,7 @@ private fun OnboardingScreen(onContinue: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RecordListScreen(
     destination: SiftDestination,
@@ -534,6 +535,7 @@ private fun RecordListScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdvancedFiltersSheet(
     sourceId: String,
