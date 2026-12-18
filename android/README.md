@@ -6,8 +6,10 @@ Kotlin, Jetpack Compose, Room and Paging offline prototype.
 
 - First-run onboarding and localized Persian/English UI.
 - User-selectable English/Persian app locale, including RTL Persian layout.
-- Pure black, OLED-friendly dark interface.
-- SIFT artwork as the launcher and onboarding logo, plus creator credit for Erfan Nahidi.
+- System-aware Light/Dark themes with System, Light, or Dark selection.
+- Adaptive launcher icon based on the SIFT artwork.
+- GitHub profile image and creator credit for Erfan Nahidi.
+- Manual update check against GitHub Releases with a direct APK download link.
 - Offline feed with search and severity filtering.
 - Paginated Room queries, record details, bookmarks and read state.
 - Watchlist and unread-updates views.
@@ -48,5 +50,6 @@ If they are absent, CI signs the release APK with its temporary debug key so it
 can be installed as a fresh install. That temporary key changes between runs,
 so installing a later build requires uninstalling the previous one. Configure
 a private release keystore to support in-place updates. Keep the signing key
-and passwords private and back them up securely. The existing GitLab pipeline
-remains available for debug artifacts.
+and passwords private and back them up securely. GitLab builds the downloadable
+APK independently from its unit-test job and shares Gradle caches to reduce
+repeat build time.

@@ -46,4 +46,16 @@
     <string name="developer_title">توسعه‌دهنده</string>
     <string name="made_with_heart">ساخته‌شده با ❤️ توسط Erfan Nahidi</string>
     <string name="github_star_cta">با دادن ستاره از این پروژه حمایت کنید</string>
+    <string name="theme_title">پوسته</string>
+    <string name="theme_system">سیستم</string>
+    <string name="theme_light">روشن</string>
+    <string name="theme_dark">تاریک</string>
+    <string name="app_version">نسخهٔ نصب‌شده: %1$s</string>
+    <string name="update_title">به‌روزرسانی برنامه</string>
+    <string name="update_check">بررسی به‌روزرسانی</string>
+    <string name="update_checking">در حال بررسی…</string>
+    <string name="update_current">برنامه به‌روز است.</string>
+    <string name="update_available">نسخهٔ %1$s آمادهٔ دریافت است.</string>
+    <string name="update_download">دریافت به‌روزرسانی</string>
+    <string name="update_error">بررسی به‌روزرسانی انجام نشد. اتصال اینترنت را بررسی کنید.</string>
 </resources>

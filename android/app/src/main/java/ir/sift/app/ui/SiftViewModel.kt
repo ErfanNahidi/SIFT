@@ -3,6 +3,7 @@ package ir.sift.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import ir.sift.app.BuildConfig
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -20,6 +21,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 
 class SiftViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = SiftDatabase.get(application).siftDao()
@@ -33,6 +40,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     private val _bookmarksOnly = MutableStateFlow(false)
     private val _unreadOnly = MutableStateFlow(false)
     private val _selectedRecordId = MutableStateFlow<String?>(null)
+
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
 
     val selectedRecordId: StateFlow<String?> = _selectedRecordId.asStateFlow()
 
@@ -108,10 +118,87 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun checkForUpdates() {
+        if (_updateState.value == AppUpdateState.Checking) return
+        viewModelScope.launch {
+            _updateState.value = AppUpdateState.Checking
+            _updateState.value = try {
+                withContext(Dispatchers.IO) { fetchUpdateState() }
+            } catch (_: Exception) {
+                AppUpdateState.Error
+            }
+        }
+    }
+
+    private fun fetchUpdateState(): AppUpdateState {
+        val connection = URL(RELEASES_API_URL).openConnection() as HttpURLConnection
+        connection.connectTimeout = 8_000
+        connection.readTimeout = 8_000
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("User-Agent", "SIFT-Android")
+        try {
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw IOException("GitHub returned HTTP ${connection.responseCode}")
+            }
+            val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+            for (index in 0 until releases.length()) {
+                val release = releases.getJSONObject(index)
+                val tag = release.optString("tag_name")
+                if (!isNewerVersion(tag, BuildConfig.VERSION_NAME)) continue
+
+                var downloadUrl = release.optString("html_url")
+                val assets = release.optJSONArray("assets") ?: JSONArray()
+                for (assetIndex in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(assetIndex)
+                    val name = asset.optString("name")
+                    if (name.endsWith(".apk", ignoreCase = true)) {
+                        downloadUrl = asset.optString("browser_download_url", downloadUrl)
+                        break
+                    }
+                }
+                return AppUpdateState.Available(tag.removePrefix("v"), downloadUrl)
+            }
+            return AppUpdateState.Current
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun isNewerVersion(candidateTag: String, currentVersion: String): Boolean {
+        val pattern = Regex("^v?(\\d+(?:\\.\\d+)*)(?:-(.+))?$", RegexOption.IGNORE_CASE)
+        val candidate = pattern.matchEntire(candidateTag) ?: return false
+        val current = pattern.matchEntire(currentVersion) ?: return false
+        val candidateNumbers = candidate.groupValues[1].split('.').map { it.toInt() }
+        val currentNumbers = current.groupValues[1].split('.').map { it.toInt() }
+        for (index in 0 until maxOf(candidateNumbers.size, currentNumbers.size)) {
+            val candidatePart = candidateNumbers.getOrElse(index) { 0 }
+            val currentPart = currentNumbers.getOrElse(index) { 0 }
+            if (candidatePart != currentPart) return candidatePart > currentPart
+        }
+        val candidateSuffix = candidate.groupValues[2]
+        val currentSuffix = current.groupValues[2]
+        if (candidateSuffix.isEmpty()) return currentSuffix.isNotEmpty()
+        if (currentSuffix.isEmpty()) return false
+        return candidateSuffix.compareTo(currentSuffix, ignoreCase = true) > 0
+    }
+
     private data class RecordFilter(
         val query: String,
         val severity: String,
         val bookmarksOnly: Boolean,
         val unreadOnly: Boolean
     )
+
+    private companion object {
+        const val RELEASES_API_URL = "https://api.github.com/repos/ErfanNahidi/SIFT/releases?per_page=20"
+    }
+}
+
+sealed interface AppUpdateState {
+    data object Idle : AppUpdateState
+    data object Checking : AppUpdateState
+    data object Current : AppUpdateState
+    data object Error : AppUpdateState
+    data class Available(val version: String, val downloadUrl: String) : AppUpdateState
 }

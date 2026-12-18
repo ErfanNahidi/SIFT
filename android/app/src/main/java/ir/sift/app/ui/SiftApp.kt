@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.ContentScale
 import android.app.Activity
 import android.app.LocaleManager
 import android.content.Intent
@@ -72,7 +75,9 @@ import androidx.paging.compose.itemKey
 import ir.sift.app.R
 import ir.sift.app.data.SiftRecord
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.BorderStroke
+import ir.sift.app.BuildConfig
 
 private enum class SiftDestination {
     Feed,
@@ -83,7 +88,11 @@ private enum class SiftDestination {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SiftApp(viewModel: SiftViewModel = viewModel()) {
+fun SiftApp(
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
+    viewModel: SiftViewModel = viewModel()
+) {
     val context = LocalContext.current
     var onboardingComplete by rememberSaveable {
         mutableStateOf(
@@ -109,6 +118,7 @@ fun SiftApp(viewModel: SiftViewModel = viewModel()) {
     val records = viewModel.records.collectAsLazyPagingItems()
     val selectedRecordId by viewModel.selectedRecordId.collectAsStateWithLifecycle()
     val selectedRecord by viewModel.selectedRecord.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -217,7 +227,11 @@ fun SiftApp(viewModel: SiftViewModel = viewModel()) {
 
             destination == SiftDestination.Settings -> {
                 SettingsScreen(
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
                     onLanguageChange = { setAppLanguage(context, it) },
+                    updateState = updateState,
+                    onCheckForUpdates = viewModel::checkForUpdates,
                     modifier = Modifier.padding(padding)
                 )
             }
@@ -612,7 +626,11 @@ private fun ErrorState(text: String, onRetry: () -> Unit) {
 
 @Composable
 private fun SettingsScreen(
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
     onLanguageChange: (String) -> Unit,
+    updateState: AppUpdateState,
+    onCheckForUpdates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -626,6 +644,15 @@ private fun SettingsScreen(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Text(stringResource(R.string.theme_title), style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = themeMode == THEME_SYSTEM, onClick = { onThemeModeChange(THEME_SYSTEM) },
+                label = { Text(stringResource(R.string.theme_system)) })
+            FilterChip(selected = themeMode == THEME_LIGHT, onClick = { onThemeModeChange(THEME_LIGHT) },
+                label = { Text(stringResource(R.string.theme_light)) })
+            FilterChip(selected = themeMode == THEME_DARK, onClick = { onThemeModeChange(THEME_DARK) },
+                label = { Text(stringResource(R.string.theme_dark)) })
+        }
         Text(stringResource(R.string.settings_data_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.settings_data_body), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -643,6 +670,39 @@ private fun SettingsScreen(
             FilterChip(selected = selectedLanguage == "fa", onClick = { onLanguageChange("fa") },
                 label = { Text(stringResource(R.string.language_persian)) })
         }
+        Text(stringResource(R.string.update_title), style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(R.string.app_version, BuildConfig.VERSION_NAME),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(
+            onClick = onCheckForUpdates,
+            enabled = updateState != AppUpdateState.Checking
+        ) {
+            if (updateState == AppUpdateState.Checking) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(R.string.update_checking))
+            } else {
+                Text(stringResource(R.string.update_check))
+            }
+        }
+        when (val state = updateState) {
+            AppUpdateState.Idle, AppUpdateState.Checking -> Unit
+            AppUpdateState.Current -> Text(stringResource(R.string.update_current),
+                color = MaterialTheme.colorScheme.secondary)
+            AppUpdateState.Error -> Text(stringResource(R.string.update_error),
+                color = MaterialTheme.colorScheme.error)
+            is AppUpdateState.Available -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.update_available, state.version),
+                    color = MaterialTheme.colorScheme.secondary)
+                Button(onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(state.downloadUrl)))
+                }) {
+                    Text(stringResource(R.string.update_download))
+                }
+            }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant,
             modifier = Modifier.padding(vertical = 8.dp))
         Text(stringResource(R.string.developer_title), style = MaterialTheme.typography.titleMedium)
@@ -653,7 +713,15 @@ private fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.sift_logo), null, modifier = Modifier.size(44.dp))
+                    Image(
+                        painter = painterResource(R.drawable.erfan_avatar),
+                        contentDescription = stringResource(R.string.developer_title),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    )
                     Spacer(Modifier.width(12.dp))
                     Text(stringResource(R.string.made_with_heart),
                         style = MaterialTheme.typography.titleSmall,
@@ -704,3 +772,6 @@ private const val PREFERENCES_NAME = "sift_preferences"
 private const val ONBOARDING_COMPLETE_KEY = "onboarding_complete"
 private const val APP_LANGUAGE_KEY = "app_language"
 private const val PROJECT_URL = "https://github.com/ErfanNahidi/SIFT"
+private const val THEME_SYSTEM = "system"
+private const val THEME_LIGHT = "light"
+private const val THEME_DARK = "dark"

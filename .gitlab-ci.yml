@@ -7,23 +7,41 @@ stages:
 
 variables:
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+  GIT_DEPTH: "1"
 
-cache:
-  key: "android-gradle-$CI_COMMIT_REF_SLUG"
-  paths:
-    - .gradle/caches/
-    - .gradle/wrapper/
+.android-cache:
+  cache:
+    key: sift-android-gradle-v2
+    paths:
+      - .gradle/caches/
+      - .gradle/wrapper/
 
-android-debug-apk:
+android-apk:
+  extends: .android-cache
   stage: android
   script:
     - cd android
-    - ./gradlew --no-daemon testDebugUnitTest assembleDebugAndroidTest assembleDebug
+    - ./gradlew --no-daemon --build-cache --parallel assembleDebug
   artifacts:
-    name: "sift-debug-$CI_COMMIT_SHORT_SHA"
+    name: "sift-${CI_COMMIT_SHORT_SHA}"
     expire_in: 30 days
     paths:
       - android/app/build/outputs/apk/debug/app-debug.apk
+
+android-checks:
+  extends: .android-cache
+  stage: android
+  cache:
+    key: sift-android-gradle-v2
+    policy: pull
+    paths:
+      - .gradle/caches/
+      - .gradle/wrapper/
+  script:
+    - cd android
+    - ./gradlew --no-daemon --build-cache --parallel testDebugUnitTest assembleDebugAndroidTest
+  artifacts:
+    when: always
     reports:
       junit:
         - android/app/build/test-results/testDebugUnitTest/*.xml

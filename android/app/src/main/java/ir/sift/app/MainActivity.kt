@@ -14,6 +14,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Modifier
 import ir.sift.app.ui.SiftApp
 
@@ -36,14 +42,40 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.BLACK),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.BLACK)
-        )
         setContent {
-            SiftTheme {
+            var themeMode by remember {
+                mutableStateOf(getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
+                    .getString(THEME_MODE_KEY, THEME_SYSTEM) ?: THEME_SYSTEM)
+            }
+            val darkTheme = when (themeMode) {
+                THEME_LIGHT -> false
+                THEME_DARK -> true
+                else -> isSystemInDarkTheme()
+            }
+            SideEffect {
+                enableEdgeToEdge(
+                    statusBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.BLACK)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.WHITE, AndroidColor.BLACK)
+                    },
+                    navigationBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.BLACK)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.WHITE, AndroidColor.BLACK)
+                    }
+                )
+            }
+            SiftTheme(darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    SiftApp()
+                    SiftApp(
+                        themeMode = themeMode,
+                        onThemeModeChange = { selected ->
+                            getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE).edit()
+                                .putString(THEME_MODE_KEY, selected).apply()
+                            themeMode = selected
+                        }
+                    )
                 }
             }
         }
@@ -51,8 +83,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SiftTheme(content: @Composable () -> Unit) {
-    val colors = darkColorScheme(
+private fun SiftTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+    val colors = if (darkTheme) darkColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFF22C8F5),
         onPrimary = androidx.compose.ui.graphics.Color(0xFF001018),
         secondary = androidx.compose.ui.graphics.Color(0xFF8AE8FF),
@@ -64,6 +96,24 @@ private fun SiftTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFADB7BE),
         outline = androidx.compose.ui.graphics.Color(0xFF364148),
         outlineVariant = androidx.compose.ui.graphics.Color(0xFF20282D)
+    ) else androidx.compose.material3.lightColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF00677F),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+        secondary = androidx.compose.ui.graphics.Color(0xFF315F6C),
+        background = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+        onBackground = androidx.compose.ui.graphics.Color(0xFF11191D),
+        surface = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+        onSurface = androidx.compose.ui.graphics.Color(0xFF11191D),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFE9EFF2),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF43535B),
+        outline = androidx.compose.ui.graphics.Color(0xFF71828A),
+        outlineVariant = androidx.compose.ui.graphics.Color(0xFFD8E1E5)
     )
     MaterialTheme(colorScheme = colors, content = content)
 }
+
+private const val PREFERENCES_NAME = "sift_preferences"
+private const val THEME_MODE_KEY = "theme_mode"
+private const val THEME_SYSTEM = "system"
+private const val THEME_LIGHT = "light"
+private const val THEME_DARK = "dark"

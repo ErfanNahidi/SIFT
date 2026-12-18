@@ -94,6 +94,8 @@ jobs:
           path: SIFT-${{ github.ref_name }}.apk
           if-no-files-found: error
           retention-days: 90
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: SIFT-${{ github.ref_name }}.apk
+          prerelease: true
+          overwrite_files: true
