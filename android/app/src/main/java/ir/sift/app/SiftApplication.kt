@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.BackoffPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import ir.sift.app.notifications.SiftNotifications
@@ -14,11 +15,13 @@ class SiftApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         SiftNotifications.createChannel(this)
-        val request = PeriodicWorkRequestBuilder<SiftSyncWorker>(6, TimeUnit.HOURS)
-            .setInitialDelay(6, TimeUnit.HOURS)
+        val request = PeriodicWorkRequestBuilder<SiftSyncWorker>(12, TimeUnit.HOURS)
+            .setInitialDelay(12, TimeUnit.HOURS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
             .setConstraints(
                 Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiresBatteryNotLow(true)
                     .build()
             )
             .build()

@@ -24,8 +24,15 @@ data class SiftSyncResult(
     val datasetVersion: Int
 )
 
+private data class SnapshotResponse(
+    val body: String,
+    val etag: String?,
+    val notModified: Boolean
+)
+
 object SiftSyncEngine {
     private const val PREFERENCES = "sift_sync_state"
+    private const val SNAPSHOT_ETAG = "snapshot_etag"
     private const val LAST_DATASET_VERSION = "github_dataset_version"
     private const val DATABASE_BATCH_SIZE = 900
     private const val MAX_JSON_RESPONSE_BYTES = 8 * 1024 * 1024
@@ -41,7 +48,12 @@ object SiftSyncEngine {
         val dao = database.siftDao()
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         val savedDatasetVersion = preferences.getInt(LAST_DATASET_VERSION, -1)
-        val snapshot = getJson(DATASET_URL)
+        val snapshotResponse = getSnapshotResponse(DATASET_URL, preferences.getString(SNAPSHOT_ETAG, null))
+        if (snapshotResponse.notModified) {
+            dao.deleteSyntheticRecords()
+            return SiftSyncResult(0, 0, savedDatasetVersion)
+        }
+        val snapshot = JSONObject(snapshotResponse.body)
         val datasetVersion = snapshot.optInt("dataset_version", 0)
         if (datasetVersion > 0 && savedDatasetVersion == datasetVersion) {
             dao.deleteSyntheticRecords()
@@ -78,7 +90,11 @@ object SiftSyncEngine {
             }
             dao.deleteSyntheticRecords()
         }
-        preferences.edit().putInt(LAST_DATASET_VERSION, datasetVersion).apply()
+        preferences.edit()
+            .putInt(LAST_DATASET_VERSION, datasetVersion)
+            .apply {
+                snapshotResponse.etag?.let { putString(SNAPSHOT_ETAG, it) }
+            }.apply()
         return SiftSyncResult(
             addedCount = addedCount,
             fetchedCount = mapped.size,
@@ -110,6 +126,38 @@ object SiftSyncEngine {
             updatedAt = optString("updated_at", ""),
             isSynthetic = false
         )
+    }
+
+    private fun getSnapshotResponse(url: String, savedEtag: String?): SnapshotResponse {
+        val endpoint = URL(url)
+        if (!endpoint.protocol.equals("https", ignoreCase = true)) {
+            throw IOException("SIFT dataset must use HTTPS")
+        }
+        val connection = endpoint.openConnection() as? HttpsURLConnection
+            ?: throw IOException("SIFT dataset connection is not HTTPS")
+        connection.connectTimeout = 12_000
+        connection.readTimeout = 20_000
+        connection.requestMethod = "GET"
+        connection.instanceFollowRedirects = false
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("User-Agent", "SIFT-Android/${BuildConfig.VERSION_NAME}")
+        if (!savedEtag.isNullOrBlank()) connection.setRequestProperty("If-None-Match", savedEtag)
+        try {
+            val status = connection.responseCode
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                return SnapshotResponse("", connection.headerField("ETag") ?: savedEtag, true)
+            }
+            if (status != HttpURLConnection.HTTP_OK) {
+                throw IOException("SIFT dataset returned HTTP $status")
+            }
+            if (connection.contentLengthLong > MAX_JSON_RESPONSE_BYTES) {
+                throw IOException("SIFT dataset response exceeds the size limit")
+            }
+            val body = connection.inputStream.use(::readBoundedResponse)
+            return SnapshotResponse(body, connection.headerField("ETag"), false)
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun getJson(url: String): JSONObject {
