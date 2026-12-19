@@ -55,12 +55,12 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(darkTheme) {
                 enableEdgeToEdge(
                     statusBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(AndroidColor.rgb(13, 21, 19))
+                        SystemBarStyle.dark(AndroidColor.BLACK)
                     } else {
                         SystemBarStyle.light(AndroidColor.rgb(243, 247, 245), AndroidColor.BLACK)
                     },
                     navigationBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(AndroidColor.rgb(13, 21, 19))
+                        SystemBarStyle.dark(AndroidColor.BLACK)
                     } else {
                         SystemBarStyle.light(AndroidColor.rgb(243, 247, 245), AndroidColor.BLACK)
                     }
@@ -68,7 +68,10 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             SiftTheme(darkTheme) {
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
                     SiftApp(
                         themeMode = themeMode,
                         onThemeModeChange = { selected ->
@@ -86,27 +89,27 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SiftTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
     val colors = if (darkTheme) darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF74C8FF),
-        onPrimary = androidx.compose.ui.graphics.Color(0xFF092130),
-        primaryContainer = androidx.compose.ui.graphics.Color(0xFF16435B),
-        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFB7F1E2),
-        secondary = androidx.compose.ui.graphics.Color(0xFFE0BD72),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF3A3324),
-        onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFFFDFAD),
-        tertiary = androidx.compose.ui.graphics.Color(0xFFFF9D87),
-        tertiaryContainer = androidx.compose.ui.graphics.Color(0xFF512C25),
-        onTertiaryContainer = androidx.compose.ui.graphics.Color(0xFFFFDAD1),
-        error = androidx.compose.ui.graphics.Color(0xFFFF8A83),
-        errorContainer = androidx.compose.ui.graphics.Color(0xFF5B2526),
-        onErrorContainer = androidx.compose.ui.graphics.Color(0xFFFFDAD7),
-        background = androidx.compose.ui.graphics.Color(0xFF111315),
-        onBackground = androidx.compose.ui.graphics.Color(0xFFF0F2F3),
-        surface = androidx.compose.ui.graphics.Color(0xFF17191B),
-        onSurface = androidx.compose.ui.graphics.Color(0xFFF0F2F3),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF24282B),
-        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFBCC4C8),
-        outline = androidx.compose.ui.graphics.Color(0xFF78858A),
-        outlineVariant = androidx.compose.ui.graphics.Color(0xFF343A3D)
+        primary = androidx.compose.ui.graphics.Color(0xFF67E8F9),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF002027),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFF07343B),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFB8F5FA),
+        secondary = androidx.compose.ui.graphics.Color(0xFFFFC857),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF382A0B),
+        onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFFFE6A8),
+        tertiary = androidx.compose.ui.graphics.Color(0xFFFF8A75),
+        tertiaryContainer = androidx.compose.ui.graphics.Color(0xFF3A1713),
+        onTertiaryContainer = androidx.compose.ui.graphics.Color(0xFFFFDAD2),
+        error = androidx.compose.ui.graphics.Color(0xFFFF6B6B),
+        errorContainer = androidx.compose.ui.graphics.Color(0xFF3D1115),
+        onErrorContainer = androidx.compose.ui.graphics.Color(0xFFFFDAD9),
+        background = androidx.compose.ui.graphics.Color(0xFF000000),
+        onBackground = androidx.compose.ui.graphics.Color(0xFFF5F7FA),
+        surface = androidx.compose.ui.graphics.Color(0xFF000000),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFF5F7FA),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF151A20),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFB5C0CC),
+        outline = androidx.compose.ui.graphics.Color(0xFF77838F),
+        outlineVariant = androidx.compose.ui.graphics.Color(0xFF252C34)
     ) else androidx.compose.material3.lightColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFF087A67),
         onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),

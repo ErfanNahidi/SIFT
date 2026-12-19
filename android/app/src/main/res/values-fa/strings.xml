@@ -58,7 +58,11 @@
     <string name="settings_data_title">داده‌های محلی</string>
     <string name="settings_data_body">رکوردهای CVE برای مطالعهٔ آفلاین روی دستگاه ذخیره می‌شوند. منبع: پایگاه ملی آسیب‌پذیری‌ها (NVD).</string>
     <string name="settings_sync_title">همگام‌سازی و اعلان‌ها</string>
-    <string name="settings_sync_body">SIFT فهرست عمومی را با HTTPS می‌خواند. هنگام اتصال دستگاه، همگام‌سازی پس‌زمینه حدود هر ۶ ساعت انجام می‌شود؛ اندروید ممکن است برای کاهش مصرف باتری آن را عقب بیندازد.</string>
+    <string name="settings_sync_body">SIFT فهرست عمومی را با HTTPS می‌خواند. هنگام اتصال دستگاه، همگام‌سازی پس‌زمینه طبق بازهٔ انتخابی انجام می‌شود؛ اندروید برای کاهش مصرف باتری ممکن است آن را عقب بیندازد. خود فهرست Cloudflare طبق برنامهٔ سرور به‌روز می‌شود.</string>
+    <string name="sync_schedule_title">تازه‌سازی خودکار</string>
+    <string name="sync_schedule_body">اندروید تازه‌سازی را با فاصلهٔ زمانی تقریبی اجرا می‌کند و ممکن است آن را عقب بیندازد. دادهٔ تازه فقط پس از انتشار در سرور Cloudflare دریافت می‌شود؛ تازه‌سازی دستی همیشه در دسترس است.</string>
+    <string name="sync_30m">۳۰ دقیقه</string><string name="sync_1h">۱ ساعت</string><string name="sync_3h">۳ ساعت</string><string name="sync_6h">۶ ساعت</string><string name="sync_12h">۱۲ ساعت</string>
+    <string name="sync_wifi_only">فقط وای‌فای و هنگام مناسب‌بودن باتری</string>
     <string name="sync_ready">فهرست CVE برای همگام‌سازی آماده است.</string>
     <string name="sync_in_progress">در حال همگام‌سازی…</string>
     <string name="sync_failed">همگام‌سازی ناموفق بود؛ رکوردهای ذخیره‌شده همچنان آفلاین در دسترس‌اند.</string>

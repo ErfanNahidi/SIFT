@@ -74,6 +74,7 @@ import android.os.Build
 import android.os.LocaleList
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.LaunchedEffect
@@ -151,6 +152,14 @@ fun SiftApp(
     }
 
     var destination by rememberSaveable { mutableStateOf(SiftDestination.Feed) }
+    BackHandler {
+        if (viewModel.selectedRecordId.value != null) viewModel.closeRecord()
+        else if (destination != SiftDestination.Feed) {
+            destination = SiftDestination.Feed
+            viewModel.setBookmarksOnly(false)
+            viewModel.setUnreadOnly(false)
+        }
+    }
     val query by viewModel.query.collectAsStateWithLifecycle()
     val severity by viewModel.severity.collectAsStateWithLifecycle()
     val sourceId by viewModel.sourceId.collectAsStateWithLifecycle()
@@ -304,6 +313,9 @@ fun SiftApp(
                     onCheckForUpdates = viewModel::checkForUpdates,
                     syncState = syncState,
                     onSyncNow = viewModel::syncNow,
+                    onSyncScheduleChange = { interval, wifiOnly ->
+                        ir.sift.app.scheduleBackgroundSync(context, interval, wifiOnly)
+                    },
                     onManageNotifications = manageNotifications,
                     modifier = Modifier.padding(padding)
                 )
@@ -422,7 +434,7 @@ private fun RecordListScreen(
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             placeholder = { Text(stringResource(R.string.search_hint)) },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp)
+            shape = RoundedCornerShape(16.dp)
         )
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -493,7 +505,7 @@ private fun RecordListScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(
                         count = records.itemCount,
@@ -636,19 +648,23 @@ private fun RecordCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(
+            1.dp,
+            if (record.isRead) MaterialTheme.colorScheme.outlineVariant
+            else MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+        ),
         tonalElevation = 0.dp,
         onClick = onOpen
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
             verticalAlignment = Alignment.Top
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -664,6 +680,13 @@ private fun RecordCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!record.isRead) {
+                        Surface(
+                            modifier = Modifier.size(8.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary
+                        ) { }
+                    }
                     SeverityLabel(record.severity)
                 }
                 Text(
@@ -902,6 +925,7 @@ private fun SettingsScreen(
     onCheckForUpdates: () -> Unit,
     syncState: SyncState,
     onSyncNow: () -> Unit,
+    onSyncScheduleChange: (Long, Boolean) -> Unit,
     onManageNotifications: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -909,6 +933,9 @@ private fun SettingsScreen(
     val selectedLanguage = context.getSharedPreferences(PREFERENCES_NAME, 0)
         .getString(APP_LANGUAGE_KEY, "")
         .orEmpty()
+    val preferences = context.getSharedPreferences(PREFERENCES_NAME, 0)
+    var syncInterval by rememberSaveable { mutableStateOf(preferences.getLong("sync_interval_minutes", 360L)) }
+    var wifiOnly by rememberSaveable { mutableStateOf(preferences.getBoolean("sync_wifi_only", true)) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -980,6 +1007,27 @@ private fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.settings_sync_body), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.sync_schedule_title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.sync_schedule_body), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(30L, 60L, 180L, 360L, 720L).forEach { minutes ->
+                    FilterChip(selected = syncInterval == minutes, onClick = {
+                        syncInterval = minutes
+                        onSyncScheduleChange(minutes, wifiOnly)
+                    }, label = { Text(stringResource(when (minutes) {
+                        30L -> R.string.sync_30m; 60L -> R.string.sync_1h; 180L -> R.string.sync_3h
+                        360L -> R.string.sync_6h; else -> R.string.sync_12h
+                    })) })
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = wifiOnly, onCheckedChange = {
+                    wifiOnly = it
+                    onSyncScheduleChange(syncInterval, it)
+                })
+                Text(stringResource(R.string.sync_wifi_only))
+            }
             SyncControl(syncState = syncState, onSyncNow = onSyncNow)
             Text(stringResource(R.string.notifications_settings_body),
                 style = MaterialTheme.typography.bodyMedium,

@@ -58,7 +58,11 @@
     <string name="settings_data_title">Local data</string>
     <string name="settings_data_body">CVE records are cached on this device for offline reading. Source: National Vulnerability Database (NVD).</string>
     <string name="settings_sync_title">Synchronization and notifications</string>
-    <string name="settings_sync_body">SIFT reads the public feed over HTTPS. Background sync runs about every 6 hours when the device is online; Android may defer it to save battery.</string>
+    <string name="settings_sync_body">SIFT reads the public feed over HTTPS. Background sync follows your selected interval when the device is online; Android may defer it to save battery. The Cloudflare feed itself updates on its server schedule.</string>
+    <string name="sync_schedule_title">Automatic refresh</string>
+    <string name="sync_schedule_body">Android runs refreshes at an approximate interval and may defer them. Cloudflare publishes new feed data on its own schedule; manual refresh is always available.</string>
+    <string name="sync_30m">30m</string><string name="sync_1h">1h</string><string name="sync_3h">3h</string><string name="sync_6h">6h</string><string name="sync_12h">12h</string>
+    <string name="sync_wifi_only">Wi-Fi only and battery not low</string>
     <string name="sync_ready">CVE feed is ready to synchronize.</string>
     <string name="sync_in_progress">Syncing…</string>
     <string name="sync_failed">Sync failed. Your saved records are still available offline.</string>

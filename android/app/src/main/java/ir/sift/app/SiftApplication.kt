@@ -15,20 +15,27 @@ class SiftApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         SiftNotifications.createChannel(this)
-        val request = PeriodicWorkRequestBuilder<SiftSyncWorker>(12, TimeUnit.HOURS)
-            .setInitialDelay(12, TimeUnit.HOURS)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.UNMETERED)
-                    .setRequiresBatteryNotLow(true)
-                    .build()
-            )
-            .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            SiftSyncWorker.UNIQUE_PERIODIC_WORK,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
+        scheduleBackgroundSync(this)
     }
+}
+
+fun scheduleBackgroundSync(context: android.content.Context, intervalMinutes: Long? = null, wifiOnly: Boolean? = null) {
+    val preferences = context.getSharedPreferences("sift_preferences", android.content.Context.MODE_PRIVATE)
+    val interval = intervalMinutes ?: preferences.getLong("sync_interval_minutes", 360L)
+    val unmetered = wifiOnly ?: preferences.getBoolean("sync_wifi_only", true)
+    preferences.edit().putLong("sync_interval_minutes", interval).putBoolean("sync_wifi_only", unmetered).apply()
+    val request = PeriodicWorkRequestBuilder<SiftSyncWorker>(interval, TimeUnit.MINUTES)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
+        .setConstraints(
+            Constraints.Builder()
+                .setRequiredNetworkType(if (unmetered) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
+                .build()
+        )
+        .build()
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        SiftSyncWorker.UNIQUE_PERIODIC_WORK,
+        ExistingPeriodicWorkPolicy.UPDATE,
+        request
+    )
 }
