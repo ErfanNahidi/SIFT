@@ -58,6 +58,37 @@ class SiftDaoTest {
         assertEquals(listOf("SIFT-TEST-101"), result.data.map(SiftRecord::id))
     }
 
+    @Test
+    fun persistentSeverityOptionsCanShowOnlyCriticalRecords() = runBlocking {
+        val dao = database.siftDao()
+        dao.upsertAll(
+            listOf(
+                record("SIFT-TEST-201", "critical", "critical", bookmarked = false),
+                record("SIFT-TEST-202", "high", "high", bookmarked = false),
+                record("SIFT-TEST-203", "unknown", "unknown", bookmarked = false)
+            )
+        )
+
+        val result = dao.observeRecords(
+            query = "",
+            severity = "",
+            showCritical = true,
+            showHigh = false,
+            showMedium = false,
+            showLow = false,
+            showUnknown = false
+        ).load(
+            PagingSource.LoadParams.Refresh(
+                key = null,
+                loadSize = 10,
+                placeholdersEnabled = false
+            )
+        )
+        check(result is PagingSource.LoadResult.Page)
+
+        assertEquals(listOf("SIFT-TEST-201"), result.data.map(SiftRecord::id))
+    }
+
     private fun record(
         id: String,
         title: String,

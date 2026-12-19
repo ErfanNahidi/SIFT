@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -105,6 +106,8 @@ fun SiftApp(
     viewModel: SiftViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val showPersianNews = context.getSharedPreferences(PREFERENCES_NAME, 0)
+        .getString(APP_LANGUAGE_KEY, "") == "fa"
     var onboardingComplete by rememberSaveable {
         mutableStateOf(
             context.getSharedPreferences(PREFERENCES_NAME, 0)
@@ -154,6 +157,10 @@ fun SiftApp(
     val minimumCvss by viewModel.minimumCvss.collectAsStateWithLifecycle()
     val affectedProduct by viewModel.affectedProduct.collectAsStateWithLifecycle()
     val filterPresets by viewModel.filterPresets.collectAsStateWithLifecycle()
+    val visibleSeverities by viewModel.visibleSeverities.collectAsStateWithLifecycle()
+    val notificationKeywords by viewModel.notificationKeywords.collectAsStateWithLifecycle()
+    val notifyCritical by viewModel.notifyCritical.collectAsStateWithLifecycle()
+    val notifyHigh by viewModel.notifyHigh.collectAsStateWithLifecycle()
     val records = viewModel.records.collectAsLazyPagingItems()
     val selectedRecordId by viewModel.selectedRecordId.collectAsStateWithLifecycle()
     val selectedRecord by viewModel.selectedRecord.collectAsStateWithLifecycle()
@@ -276,6 +283,7 @@ fun SiftApp(
             selectedRecordId != null -> {
                 RecordDetails(
                     record = selectedRecord,
+                    showPersianNews = showPersianNews,
                     onBookmark = viewModel::setBookmarked,
                     onReadStateChange = viewModel::setRead,
                     modifier = Modifier.padding(padding)
@@ -286,7 +294,18 @@ fun SiftApp(
                 SettingsScreen(
                     themeMode = themeMode,
                     onThemeModeChange = onThemeModeChange,
-                    onLanguageChange = { setAppLanguage(context, it) },
+                    visibleSeverities = visibleSeverities,
+                    onSeverityVisibilityChange = viewModel::setSeverityVisible,
+                    notificationKeywords = notificationKeywords,
+                    onNotificationKeywordsChange = viewModel::setNotificationKeywords,
+                    notifyCritical = notifyCritical,
+                    onNotifyCriticalChange = viewModel::setNotifyCritical,
+                    notifyHigh = notifyHigh,
+                    onNotifyHighChange = viewModel::setNotifyHigh,
+                    onLanguageChange = { language ->
+                        setAppLanguage(context, language)
+                        if (language == "fa") viewModel.syncNow()
+                    },
                     updateState = updateState,
                     onCheckForUpdates = viewModel::checkForUpdates,
                     syncState = syncState,
@@ -299,6 +318,7 @@ fun SiftApp(
             else -> {
                 RecordListScreen(
                     destination = destination,
+                    showPersianNews = showPersianNews,
                     query = query,
                     severity = severity,
                     sourceId = sourceId,
@@ -371,6 +391,7 @@ private fun OnboardingScreen(onContinue: () -> Unit) {
 @Composable
 private fun RecordListScreen(
     destination: SiftDestination,
+    showPersianNews: Boolean,
     query: String,
     severity: String,
     sourceId: String,
@@ -487,6 +508,7 @@ private fun RecordListScreen(
                         records[index]?.let { record ->
                             RecordCard(
                                 record = record,
+                                showPersianNews = showPersianNews,
                                 onOpen = { onOpenRecord(record.id) },
                                 onBookmark = { onBookmark(record.id, !record.bookmarked) }
                             )
@@ -614,6 +636,7 @@ private fun AdvancedFiltersSheet(
 @Composable
 private fun RecordCard(
     record: SiftRecord,
+    showPersianNews: Boolean,
     onOpen: () -> Unit,
     onBookmark: () -> Unit
 ) {
@@ -650,14 +673,14 @@ private fun RecordCard(
                     SeverityLabel(record.severity)
                 }
                 Text(
-                    text = record.title,
+                    text = if (showPersianNews) record.titleFa ?: record.title else record.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (record.isRead) FontWeight.Medium else FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    record.description,
+                    if (showPersianNews) record.descriptionFa ?: record.description else record.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -690,6 +713,7 @@ private fun RecordCard(
 @Composable
 private fun RecordDetails(
     record: SiftRecord?,
+    showPersianNews: Boolean,
     onBookmark: (String, Boolean) -> Unit,
     onReadStateChange: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -722,12 +746,12 @@ private fun RecordDetails(
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Text(record.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(if (showPersianNews) record.titleFa ?: record.title else record.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         if (record.isSynthetic) {
             Text(stringResource(R.string.synthetic_badge), color = MaterialTheme.colorScheme.tertiary)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Text(record.description, style = MaterialTheme.typography.bodyLarge)
+        Text(if (showPersianNews) record.descriptionFa ?: record.description else record.description, style = MaterialTheme.typography.bodyLarge)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         MetadataRow(stringResource(R.string.source_label), record.sourceId, ltr = true)
         record.cvss?.let { cvss ->
@@ -875,6 +899,14 @@ private fun ErrorState(text: String, onRetry: () -> Unit) {
 private fun SettingsScreen(
     themeMode: String,
     onThemeModeChange: (String) -> Unit,
+    visibleSeverities: Set<String>,
+    onSeverityVisibilityChange: (String, Boolean) -> Unit,
+    notificationKeywords: String,
+    onNotificationKeywordsChange: (String) -> Unit,
+    notifyCritical: Boolean,
+    onNotifyCriticalChange: (Boolean) -> Unit,
+    notifyHigh: Boolean,
+    onNotifyHighChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
     updateState: AppUpdateState,
     onCheckForUpdates: () -> Unit,
@@ -912,6 +944,58 @@ private fun SettingsScreen(
                     label = { Text(stringResource(R.string.language_english)) })
                 FilterChip(selected = selectedLanguage == "fa", onClick = { onLanguageChange("fa") },
                     label = { Text(stringResource(R.string.language_persian)) })
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        SettingsSection(stringResource(R.string.feed_notification_preferences)) {
+            Text(
+                stringResource(R.string.visible_severities_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            listOf(
+                "critical" to R.string.severity_critical,
+                "high" to R.string.severity_high,
+                "medium" to R.string.severity_medium,
+                "low" to R.string.severity_low,
+                "unknown" to R.string.severity_unknown
+            ).forEach { (severity, label) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = severity in visibleSeverities,
+                        onCheckedChange = { onSeverityVisibilityChange(severity, it) }
+                    )
+                    Text(stringResource(label))
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(
+                stringResource(R.string.notification_keywords_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = notificationKeywords,
+                onValueChange = onNotificationKeywordsChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.notification_keywords_label)) },
+                placeholder = { Text(stringResource(R.string.notification_keywords_hint)) },
+                minLines = 2,
+                maxLines = 4
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = notifyCritical,
+                    onCheckedChange = onNotifyCriticalChange
+                )
+                Text(stringResource(R.string.notify_critical_with_sound))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = notifyHigh,
+                    onCheckedChange = onNotifyHighChange
+                )
+                Text(stringResource(R.string.notify_high_silent))
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

@@ -27,5 +27,7 @@ data class SiftRecord(
     val isSynthetic: Boolean,
     val bookmarked: Boolean = false,
     @ColumnInfo(defaultValue = "0")
-    val isRead: Boolean = false
+    val isRead: Boolean = false,
+    val titleFa: String? = null,
+    val descriptionFa: String? = null
 )

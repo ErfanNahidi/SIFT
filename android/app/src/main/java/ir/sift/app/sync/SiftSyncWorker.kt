@@ -11,9 +11,7 @@ class SiftSyncWorker(
 ) : CoroutineWorker(appContext, workerParameters) {
     override suspend fun doWork(): Result = try {
         val result = SiftSyncEngine.sync(applicationContext)
-        if (result.addedCount > 0) {
-            SiftNotifications.showNewCves(applicationContext, result.addedCount)
-        }
+        SiftNotifications.showNewRecords(applicationContext, result.addedRecords)
         Result.success()
     } catch (_: Exception) {
         Result.retry()

@@ -51,6 +51,26 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     val affectedProduct: StateFlow<String> = _affectedProduct.asStateFlow()
 
     private val presetPreferences = application.getSharedPreferences("sift_preferences", android.content.Context.MODE_PRIVATE)
+    private val severityOptions = setOf("critical", "high", "medium", "low", "unknown")
+    private val _visibleSeverities = MutableStateFlow(
+        presetPreferences.getStringSet("visible_severities", severityOptions)
+            ?.toSet()
+            ?.intersect(severityOptions)
+            ?: severityOptions
+    )
+    val visibleSeverities: StateFlow<Set<String>> = _visibleSeverities.asStateFlow()
+    private val _notificationKeywords = MutableStateFlow(
+        presetPreferences.getString("notification_keywords", "").orEmpty()
+    )
+    val notificationKeywords: StateFlow<String> = _notificationKeywords.asStateFlow()
+    private val _notifyCritical = MutableStateFlow(
+        presetPreferences.getBoolean("notify_critical", false)
+    )
+    val notifyCritical: StateFlow<Boolean> = _notifyCritical.asStateFlow()
+    private val _notifyHigh = MutableStateFlow(
+        presetPreferences.getBoolean("notify_high", false)
+    )
+    val notifyHigh: StateFlow<Boolean> = _notifyHigh.asStateFlow()
     private val _filterPresets = MutableStateFlow(loadFilterPresets())
     val filterPresets: StateFlow<List<FilterPreset>> = _filterPresets.asStateFlow()
 
@@ -74,11 +94,24 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         combine(_minimumCvss, _affectedProduct) { minimumCvss, affectedProduct ->
             Pair(minimumCvss, affectedProduct)
         },
-        combine(_bookmarksOnly, _unreadOnly) { bookmarksOnly, unreadOnly ->
-            Pair(bookmarksOnly, unreadOnly)
+        combine(_bookmarksOnly, _unreadOnly, _visibleSeverities) { bookmarksOnly, unreadOnly, visibleSeverities ->
+            RecordModes(bookmarksOnly, unreadOnly, visibleSeverities)
         }
     ) { base, range, modes ->
-        RecordFilter(base.first.trim(), base.second, base.third, range.first, range.second, modes.first, modes.second)
+        RecordFilter(
+            base.first.trim(),
+            base.second,
+            base.third,
+            range.first,
+            range.second,
+            modes.bookmarksOnly,
+            modes.unreadOnly,
+            "critical" in modes.visibleSeverities,
+            "high" in modes.visibleSeverities,
+            "medium" in modes.visibleSeverities,
+            "low" in modes.visibleSeverities,
+            "unknown" in modes.visibleSeverities
+        )
     }.flatMapLatest { filter ->
         Pager(
             config = PagingConfig(
@@ -93,6 +126,11 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
                 sourceId = filter.sourceId,
                 minimumCvss = filter.minimumCvss,
                 affectedProduct = filter.affectedProduct,
+                showCritical = filter.showCritical,
+                showHigh = filter.showHigh,
+                showMedium = filter.showMedium,
+                showLow = filter.showLow,
+                showUnknown = filter.showUnknown,
                 bookmarksOnly = filter.bookmarksOnly,
                 unreadOnly = filter.unreadOnly
             )
@@ -125,6 +163,30 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAffectedProduct(value: String) {
         _affectedProduct.value = value
+    }
+
+    fun setSeverityVisible(severity: String, visible: Boolean) {
+        if (severity !in severityOptions) return
+        val updated = _visibleSeverities.value.toMutableSet().apply {
+            if (visible) add(severity) else remove(severity)
+        }
+        _visibleSeverities.value = updated
+        presetPreferences.edit().putStringSet("visible_severities", updated).apply()
+    }
+
+    fun setNotificationKeywords(value: String) {
+        _notificationKeywords.value = value
+        presetPreferences.edit().putString("notification_keywords", value).apply()
+    }
+
+    fun setNotifyCritical(value: Boolean) {
+        _notifyCritical.value = value
+        presetPreferences.edit().putBoolean("notify_critical", value).apply()
+    }
+
+    fun setNotifyHigh(value: Boolean) {
+        _notifyHigh.value = value
+        presetPreferences.edit().putBoolean("notify_high", value).apply()
     }
 
     fun saveFilterPreset(name: String) {
@@ -226,9 +288,7 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val result = SiftSyncEngine.sync(getApplication())
-                if (result.addedCount > 0) {
-                    SiftNotifications.showNewCves(getApplication(), result.addedCount)
-                }
+                SiftNotifications.showNewRecords(getApplication(), result.addedRecords)
                 _syncState.value = SyncState.Success(result.addedCount, result.fetchedCount)
             } catch (_: Exception) {
                 _syncState.value = SyncState.Error
@@ -310,7 +370,18 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         val minimumCvss: Float,
         val affectedProduct: String,
         val bookmarksOnly: Boolean,
-        val unreadOnly: Boolean
+        val unreadOnly: Boolean,
+        val showCritical: Boolean,
+        val showHigh: Boolean,
+        val showMedium: Boolean,
+        val showLow: Boolean,
+        val showUnknown: Boolean
+    )
+
+    private data class RecordModes(
+        val bookmarksOnly: Boolean,
+        val unreadOnly: Boolean,
+        val visibleSeverities: Set<String>
     )
 
     private companion object {

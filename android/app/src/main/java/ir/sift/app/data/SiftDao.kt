@@ -21,6 +21,14 @@ interface SiftDao {
         AND (:sourceId = '' OR sourceId = :sourceId)
         AND (:minimumCvss = 0.0 OR cvss IS NOT NULL AND cvss >= :minimumCvss)
         AND (:affectedProduct = '' OR instr(lower(affectedProducts), lower(:affectedProduct)) > 0)
+        AND (
+            lower(severity) NOT IN ('critical', 'high', 'medium', 'low', 'unknown')
+            OR (lower(severity) = 'critical' AND :showCritical = 1)
+            OR (lower(severity) = 'high' AND :showHigh = 1)
+            OR (lower(severity) = 'medium' AND :showMedium = 1)
+            OR (lower(severity) = 'low' AND :showLow = 1)
+            OR (lower(severity) = 'unknown' AND :showUnknown = 1)
+        )
         AND (:bookmarksOnly = 0 OR bookmarked = 1)
         AND (:unreadOnly = 0 OR isRead = 0)
         ORDER BY updatedAt DESC, id ASC
@@ -29,11 +37,16 @@ interface SiftDao {
     fun observeRecords(
         query: String,
         severity: String,
-        sourceId: String,
-        minimumCvss: Float,
-        affectedProduct: String,
-        bookmarksOnly: Boolean,
-        unreadOnly: Boolean
+        sourceId: String = "",
+        minimumCvss: Float = 0f,
+        affectedProduct: String = "",
+        showCritical: Boolean = true,
+        showHigh: Boolean = true,
+        showMedium: Boolean = true,
+        showLow: Boolean = true,
+        showUnknown: Boolean = true,
+        bookmarksOnly: Boolean = false,
+        unreadOnly: Boolean = false
     ): PagingSource<Int, SiftRecord>
 
     @Query("SELECT * FROM sift_records WHERE id = :id LIMIT 1")
@@ -41,6 +54,9 @@ interface SiftDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(records: List<SiftRecord>)
+
+    @Query("UPDATE sift_records SET titleFa = :title, descriptionFa = :description WHERE id = :id")
+    suspend fun updatePersianTranslation(id: String, title: String, description: String): Int
 
     @Query("SELECT * FROM sift_records WHERE id IN (:ids)")
     suspend fun getRecordsByIds(ids: List<String>): List<SiftRecord>

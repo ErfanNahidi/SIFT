@@ -12,6 +12,8 @@ Kotlin, Jetpack Compose, Room and Paging offline prototype.
 - Original SIFT code and artwork are attributed in the repository ownership notice.
 - Manual update check against GitHub Releases with a direct APK download link.
 - Offline feed with search and severity filtering.
+- Persistent severity visibility controls and technology-keyword notification filters; critical alerts can sound while high-severity alerts remain silent.
+- Persian translations are loaded from the published translation dataset when online; the app does not bundle an on-device translation model.
 - Paginated Room queries, record details, bookmarks and read state.
 - Watchlist and unread-updates views.
 - Room schema migration for read state and query indexes.

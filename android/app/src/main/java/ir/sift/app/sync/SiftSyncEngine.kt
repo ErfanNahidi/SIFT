@@ -21,7 +21,8 @@ import javax.net.ssl.HttpsURLConnection
 data class SiftSyncResult(
     val addedCount: Int,
     val fetchedCount: Int,
-    val datasetVersion: Int
+    val datasetVersion: Int,
+    val addedRecords: List<SiftRecord> = emptyList()
 )
 
 private data class SnapshotResponse(
@@ -35,8 +36,9 @@ object SiftSyncEngine {
     private const val SNAPSHOT_ETAG = "snapshot_etag"
     private const val LAST_DATASET_VERSION = "github_dataset_version"
     private const val DATABASE_BATCH_SIZE = 900
-    private const val MAX_JSON_RESPONSE_BYTES = 8 * 1024 * 1024
+    private const val MAX_JSON_RESPONSE_BYTES = 32 * 1024 * 1024
     private const val DATASET_URL = "https://raw.githubusercontent.com/ErfanNahidi/SIFT-Database/develop/snapshots/latest.json"
+    private const val PERSIAN_TRANSLATIONS_URL = "https://raw.githubusercontent.com/ErfanNahidi/SIFT-Database/develop/translations/fa/latest.json"
     private val syncMutex = Mutex()
 
     suspend fun sync(context: Context): SiftSyncResult = syncMutex.withLock {
@@ -51,12 +53,14 @@ object SiftSyncEngine {
         val snapshotResponse = getSnapshotResponse(DATASET_URL, preferences.getString(SNAPSHOT_ETAG, null))
         if (snapshotResponse.notModified) {
             dao.deleteSyntheticRecords()
+            syncPersianTranslations(context, dao)
             return SiftSyncResult(0, 0, savedDatasetVersion)
         }
         val snapshot = JSONObject(snapshotResponse.body)
         val datasetVersion = snapshot.optInt("dataset_version", 0)
         if (datasetVersion > 0 && savedDatasetVersion == datasetVersion) {
             dao.deleteSyntheticRecords()
+            syncPersianTranslations(context, dao)
             return SiftSyncResult(0, 0, datasetVersion)
         }
 
@@ -70,12 +74,16 @@ object SiftSyncEngine {
         }
 
         var addedCount = 0
+        val addedRecords = mutableListOf<SiftRecord>()
         database.withTransaction {
             for (batch in mapped.chunked(DATABASE_BATCH_SIZE)) {
                 val existing = dao.getRecordsByIds(batch.map { it.id }).associateBy { it.id }
                 val merged = batch.map { incoming ->
                     val old = existing[incoming.id]
-                    if (old == null) addedCount++
+                    if (old == null) {
+                        addedCount++
+                        addedRecords.add(incoming)
+                    }
                     incoming.copy(
                         bookmarked = old?.bookmarked ?: false,
                         isRead = old?.isRead ?: false
@@ -95,11 +103,29 @@ object SiftSyncEngine {
             .apply {
                 snapshotResponse.etag?.let { putString(SNAPSHOT_ETAG, it) }
             }.apply()
+        syncPersianTranslations(context, dao)
         return SiftSyncResult(
             addedCount = addedCount,
             fetchedCount = mapped.size,
-            datasetVersion = datasetVersion
+            datasetVersion = datasetVersion,
+            addedRecords = addedRecords
         )
+    }
+
+    private suspend fun syncPersianTranslations(context: Context, dao: ir.sift.app.data.SiftDao) {
+        if (context.getSharedPreferences("sift_preferences", Context.MODE_PRIVATE)
+                .getString("app_language", "") != "fa") return
+        val response = getSnapshotResponse(PERSIAN_TRANSLATIONS_URL, null)
+        if (response.notModified) return
+        val payload = JSONObject(response.body)
+        val translations = payload.optJSONArray("translations") ?: return
+        for (index in 0 until translations.length()) {
+            val item = translations.optJSONObject(index) ?: continue
+            val id = item.optString("record_id").takeIf { it.isNotBlank() } ?: continue
+            val title = item.optString("title").takeIf { it.isNotBlank() } ?: continue
+            val description = item.optString("description").takeIf { it.isNotBlank() } ?: continue
+            dao.updatePersianTranslation(id, title, description)
+        }
     }
 
     private fun JSONObject.toSiftRecord(): SiftRecord? {
