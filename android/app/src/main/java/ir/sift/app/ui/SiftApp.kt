@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Search
@@ -62,6 +63,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import android.app.Activity
@@ -91,6 +94,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.BorderStroke
 import ir.sift.app.BuildConfig
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private enum class SiftDestination {
     Feed,
@@ -165,6 +171,9 @@ fun SiftApp(
     val sourceId by viewModel.sourceId.collectAsStateWithLifecycle()
     val minimumCvss by viewModel.minimumCvss.collectAsStateWithLifecycle()
     val affectedProduct by viewModel.affectedProduct.collectAsStateWithLifecycle()
+    val publishedYear by viewModel.publishedYear.collectAsStateWithLifecycle()
+    val publishedMonth by viewModel.publishedMonth.collectAsStateWithLifecycle()
+    val publishedDay by viewModel.publishedDay.collectAsStateWithLifecycle()
     val filterPresets by viewModel.filterPresets.collectAsStateWithLifecycle()
     val visibleSeverities by viewModel.visibleSeverities.collectAsStateWithLifecycle()
     val notificationKeywords by viewModel.notificationKeywords.collectAsStateWithLifecycle()
@@ -330,6 +339,9 @@ fun SiftApp(
                     sourceId = sourceId,
                     minimumCvss = minimumCvss,
                     affectedProduct = affectedProduct,
+                    publishedYear = publishedYear,
+                    publishedMonth = publishedMonth,
+                    publishedDay = publishedDay,
                     filterPresets = filterPresets,
                     records = records,
                     onQueryChange = viewModel::setQuery,
@@ -337,6 +349,9 @@ fun SiftApp(
                     onSourceIdChange = viewModel::setSourceId,
                     onMinimumCvssChange = viewModel::setMinimumCvss,
                     onAffectedProductChange = viewModel::setAffectedProduct,
+                    onPublishedYearChange = viewModel::setPublishedYear,
+                    onPublishedMonthChange = viewModel::setPublishedMonth,
+                    onPublishedDayChange = viewModel::setPublishedDay,
                     onSavePreset = viewModel::saveFilterPreset,
                     onApplyPreset = viewModel::applyFilterPreset,
                     onDeletePreset = viewModel::deleteFilterPreset,
@@ -395,6 +410,9 @@ private fun RecordListScreen(
     sourceId: String,
     minimumCvss: Float,
     affectedProduct: String,
+    publishedYear: String,
+    publishedMonth: String,
+    publishedDay: String,
     filterPresets: List<ir.sift.app.ui.FilterPreset>,
     records: LazyPagingItems<SiftRecord>,
     onQueryChange: (String) -> Unit,
@@ -402,6 +420,9 @@ private fun RecordListScreen(
     onSourceIdChange: (String) -> Unit,
     onMinimumCvssChange: (Float) -> Unit,
     onAffectedProductChange: (String) -> Unit,
+    onPublishedYearChange: (String) -> Unit,
+    onPublishedMonthChange: (String) -> Unit,
+    onPublishedDayChange: (String) -> Unit,
     onSavePreset: (String) -> Unit,
     onApplyPreset: (FilterPreset) -> Unit,
     onDeletePreset: (FilterPreset) -> Unit,
@@ -412,7 +433,7 @@ private fun RecordListScreen(
     modifier: Modifier = Modifier
 ) {
     var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
-    val hasAdvancedFilters = sourceId.isNotBlank() || minimumCvss > 0f || affectedProduct.isNotBlank()
+    val hasAdvancedFilters = sourceId.isNotBlank() || minimumCvss > 0f || affectedProduct.isNotBlank() || publishedYear.isNotBlank() || publishedMonth.isNotBlank() || publishedDay.isNotBlank()
 
     Column(
         modifier = modifier
@@ -470,6 +491,9 @@ private fun RecordListScreen(
                     onSourceIdChange("")
                     onMinimumCvssChange(0f)
                     onAffectedProductChange("")
+                    onPublishedYearChange("")
+                    onPublishedMonthChange("")
+                    onPublishedDayChange("")
                 }) {
                     Text(stringResource(R.string.clear_filters))
                 }
@@ -485,6 +509,22 @@ private fun RecordListScreen(
                     onClick = { onSeverityChange(filter.value) },
                     label = { Text(stringResource(filter.labelResource)) }
                 )
+            }
+            if (publishedYear.isNotBlank() || publishedMonth.isNotBlank() || publishedDay.isNotBlank()) {
+                item(key = "active-date-filter") {
+                    FilterChip(
+                        selected = true,
+                        onClick = { showAdvancedFilters = true },
+                        label = {
+                            Text(stringResource(
+                                R.string.date_filter_active,
+                                publishedYear.ifBlank { "—" },
+                                publishedMonth.ifBlank { "—" },
+                                publishedDay.ifBlank { "—" }
+                            ))
+                        }
+                    )
+                }
             }
         }
         if (destination == SiftDestination.Updates) {
@@ -558,18 +598,27 @@ private fun RecordListScreen(
                 sourceId = sourceId,
                 minimumCvss = minimumCvss,
                 affectedProduct = affectedProduct,
+                publishedYear = publishedYear,
+                publishedMonth = publishedMonth,
+                publishedDay = publishedDay,
                 onSourceIdChange = onSourceIdChange,
                 onMinimumCvssChange = onMinimumCvssChange,
                 filterPresets = filterPresets,
                 onAffectedProductChange = onAffectedProductChange,
+                onPublishedYearChange = onPublishedYearChange,
+                onPublishedMonthChange = onPublishedMonthChange,
+                onPublishedDayChange = onPublishedDayChange,
                 onReset = {
                     onSourceIdChange("")
                     onMinimumCvssChange(0f)
                     onAffectedProductChange("")
+                    onPublishedYearChange("")
+                    onPublishedMonthChange("")
+                    onPublishedDayChange("")
                 },
                 onApply = { showAdvancedFilters = false },
                 onSavePreset = onSavePreset,
-                onApplyPreset = onApplyPreset,
+                onApplyPreset = { preset -> onApplyPreset(preset); onApply() },
                 onDeletePreset = onDeletePreset
             )
         }
@@ -583,9 +632,15 @@ private fun AdvancedFiltersSheet(
     filterPresets: List<FilterPreset>,
     minimumCvss: Float,
     affectedProduct: String,
+    publishedYear: String,
+    publishedMonth: String,
+    publishedDay: String,
     onSourceIdChange: (String) -> Unit,
     onMinimumCvssChange: (Float) -> Unit,
     onAffectedProductChange: (String) -> Unit,
+    onPublishedYearChange: (String) -> Unit,
+    onPublishedMonthChange: (String) -> Unit,
+    onPublishedDayChange: (String) -> Unit,
     onReset: () -> Unit,
     onApply: () -> Unit,
     onSavePreset: (String) -> Unit,
@@ -594,10 +649,21 @@ private fun AdvancedFiltersSheet(
 ) {
     var presetName by rememberSaveable { mutableStateOf("") }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(stringResource(R.string.advanced_filters), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(value = publishedYear, onValueChange = onPublishedYearChange,
+                modifier = Modifier.weight(1.25f), label = { Text(stringResource(R.string.published_year_short)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            OutlinedTextField(value = publishedMonth, onValueChange = onPublishedMonthChange,
+                modifier = Modifier.weight(1f), label = { Text(stringResource(R.string.published_month_short)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            OutlinedTextField(value = publishedDay, onValueChange = onPublishedDayChange,
+                modifier = Modifier.weight(1f), label = { Text(stringResource(R.string.published_day_short)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+        }
         OutlinedTextField(
             value = sourceId,
             onValueChange = onSourceIdChange,
@@ -627,7 +693,7 @@ private fun AdvancedFiltersSheet(
                 items(filterPresets) { preset ->
                     FilterChip(
                         selected = false,
-                        onClick = { onApplyPreset(preset) },
+                        onClick = { onApplyPreset(preset); onApply() },
                         label = { Text(preset.name) }
                     )
                 }
@@ -683,15 +749,9 @@ private fun RecordCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = record.id,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelLarge.merge(
-                            TextStyle(textDirection = TextDirection.ContentOrLtr)
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    PublishedDateBadge(
+                        date = formatPublishedDate(record.publishedAt, showPersianNews),
+                        modifier = Modifier.weight(1f)
                     )
                     if (!record.isRead) {
                         Surface(
@@ -739,6 +799,37 @@ private fun RecordCard(
             }
         }
     }
+}
+
+@Composable
+private fun PublishedDateBadge(date: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(15.dp))
+            Text(
+                text = date,
+                style = MaterialTheme.typography.labelMedium.merge(TextStyle(textDirection = TextDirection.ContentOrLtr)),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private fun formatPublishedDate(value: String, persian: Boolean): String {
+    val date = runCatching { LocalDate.parse(value.take(10)) }.getOrNull() ?: return "—"
+    val locale = if (persian) Locale.forLanguageTag("fa") else Locale.US
+    val pattern = if (persian) "d MMM yyyy" else "MMM d, yyyy"
+    return date.format(DateTimeFormatter.ofPattern(pattern, locale))
 }
 
 @Composable
@@ -830,7 +921,7 @@ private fun RecordDetails(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        MetadataRow(stringResource(R.string.published_label), record.publishedAt, ltr = true)
+        MetadataRow(stringResource(R.string.published_label), formatPublishedDate(record.publishedAt, showPersianNews), ltr = true)
         MetadataRow(stringResource(R.string.updated_label), record.updatedAt, ltr = true)
         if (record.isSynthetic) {
             Text(

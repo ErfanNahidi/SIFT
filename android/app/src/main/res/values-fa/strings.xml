@@ -2,7 +2,7 @@
     <string name="app_name">سیفت</string>
     <string name="feed_title">اطلاعات امنیتی</string>
     <string name="feed_intro_body">نمایی آرام و روشن از آسیب‌پذیری‌هایی که ارزش توجه دارند.</string>
-    <string name="search_hint">جست‌وجوی اطلاعات</string>
+    <string name="search_hint">جست‌وجوی شناسهٔ CVE، عنوان یا تاریخ</string>
     <string name="synthetic_badge">داده آزمایشی</string>
     <string name="severity_unknown">نامشخص</string>
     <string name="severity_critical">بحرانی</string>
@@ -125,4 +125,10 @@
     <string name="update_available">نسخهٔ %1$s آمادهٔ دریافت است.</string>
     <string name="update_download">دریافت به‌روزرسانی</string>
     <string name="update_error">بررسی به‌روزرسانی انجام نشد. اتصال اینترنت را بررسی کنید.</string>
+    <string name="published_year_filter">سال انتشار</string>
+    <string name="published_month_filter">ماه انتشار (۱ تا ۱۲)</string>
+    <string name="published_year_short">سال</string>
+    <string name="published_month_short">ماه</string>
+    <string name="published_day_short">روز</string>
+    <string name="date_filter_active">تاریخ: %1$s-%2$s-%3$s</string>
 </resources>

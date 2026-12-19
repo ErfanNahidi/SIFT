@@ -121,8 +121,12 @@ jobs:
             SIFT-${{ github.ref_name }}.apk.sha256
           if-no-files-found: error
           retention-days: 90
+      - name: Prepare release title
+        id: release_title
+        run: echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
+          name: ${{ steps.release_title.outputs.name }}
           files: |
             SIFT-${{ github.ref_name }}.apk
             SIFT-${{ github.ref_name }}.apk.sha256

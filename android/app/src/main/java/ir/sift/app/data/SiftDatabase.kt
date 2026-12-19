@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [SiftRecord::class], version = 5, exportSchema = false)
+@Database(entities = [SiftRecord::class], version = 7, exportSchema = false)
 abstract class SiftDatabase : RoomDatabase() {
     abstract fun siftDao(): SiftDao
 
@@ -22,7 +22,7 @@ abstract class SiftDatabase : RoomDatabase() {
                     SiftDatabase::class.java,
                     "sift.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { instance = it }
             }
@@ -58,6 +58,24 @@ abstract class SiftDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE sift_records ADD COLUMN affectedVersionsJson TEXT NOT NULL DEFAULT '[]'")
                 db.execSQL("ALTER TABLE sift_records ADD COLUMN patchInfoJson TEXT NOT NULL DEFAULT '{}'")
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sift_records ADD COLUMN publishedYear INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE sift_records ADD COLUMN publishedMonth INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE sift_records SET publishedYear = CAST(substr(publishedAt, 1, 4) AS INTEGER), publishedMonth = CAST(substr(publishedAt, 6, 2) AS INTEGER) WHERE length(publishedAt) >= 7 AND substr(publishedAt, 5, 1) = '-'")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sift_records_publishedYear_publishedMonth ON sift_records(publishedYear, publishedMonth)")
+            }
+        }
+
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sift_records ADD COLUMN publishedDay INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE sift_records SET publishedDay = CAST(substr(publishedAt, 9, 2) AS INTEGER) WHERE length(publishedAt) >= 10 AND substr(publishedAt, 5, 1) = '-' AND substr(publishedAt, 8, 1) = '-'")
+                db.execSQL("DROP INDEX IF EXISTS index_sift_records_publishedYear_publishedMonth")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sift_records_publishedYear_publishedMonth_publishedDay ON sift_records(publishedYear, publishedMonth, publishedDay)")
             }
         }
 

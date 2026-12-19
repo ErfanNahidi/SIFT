@@ -2,7 +2,7 @@
     <string name="app_name">SIFT</string>
     <string name="feed_title">Security Feed</string>
     <string name="feed_intro_body">A calmer view of the vulnerabilities worth your attention.</string>
-    <string name="search_hint">Search intelligence</string>
+    <string name="search_hint">Search CVE ID, title or date</string>
     <string name="synthetic_badge">TEST FIXTURE</string>
     <string name="severity_unknown">Unknown</string>
     <string name="severity_critical">Critical</string>
@@ -125,4 +125,10 @@
     <string name="update_available">Version %1$s is ready to download.</string>
     <string name="update_download">Download update</string>
     <string name="update_error">Update check failed. Check your internet connection.</string>
+    <string name="published_year_filter">Published year</string>
+    <string name="published_month_filter">Published month (1–12)</string>
+    <string name="published_year_short">Year</string>
+    <string name="published_month_short">Month</string>
+    <string name="published_day_short">Day</string>
+    <string name="date_filter_active">Date: %1$s-%2$s-%3$s</string>
 </resources>

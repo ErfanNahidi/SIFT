@@ -49,6 +49,12 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _affectedProduct = MutableStateFlow("")
     val affectedProduct: StateFlow<String> = _affectedProduct.asStateFlow()
+    private val _publishedYear = MutableStateFlow("")
+    val publishedYear: StateFlow<String> = _publishedYear.asStateFlow()
+    private val _publishedMonth = MutableStateFlow("")
+    val publishedMonth: StateFlow<String> = _publishedMonth.asStateFlow()
+    private val _publishedDay = MutableStateFlow("")
+    val publishedDay: StateFlow<String> = _publishedDay.asStateFlow()
 
     private val presetPreferences = application.getSharedPreferences("sift_preferences", android.content.Context.MODE_PRIVATE)
     private val severityOptions = setOf("critical", "high", "medium", "low", "unknown")
@@ -83,8 +89,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         combine(_query, _severity, _sourceId) { query, severity, sourceId ->
             Triple(query, severity, sourceId)
         },
-        combine(_minimumCvss, _affectedProduct) { minimumCvss, affectedProduct ->
-            Pair(minimumCvss, affectedProduct)
+        combine(_minimumCvss, _affectedProduct, _publishedYear, _publishedMonth, _publishedDay) { minimumCvss, affectedProduct, year, month, day ->
+        FilterDates(minimumCvss, affectedProduct, year.toIntOrNull()?.takeIf { it in 1900..9999 } ?: 0,
+            month.toIntOrNull()?.takeIf { it in 1..12 } ?: 0, day.toIntOrNull()?.takeIf { it in 1..31 } ?: 0)
         },
         combine(_bookmarksOnly, _unreadOnly, _visibleSeverities) { bookmarksOnly, unreadOnly, visibleSeverities ->
             RecordModes(bookmarksOnly, unreadOnly, visibleSeverities)
@@ -94,8 +101,11 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
             base.first.trim(),
             base.second,
             base.third,
-            range.first,
-            range.second,
+            range.minimumCvss,
+            range.affectedProduct,
+            range.year,
+            range.month,
+            range.day,
             modes.bookmarksOnly,
             modes.unreadOnly,
             "critical" in modes.visibleSeverities,
@@ -118,6 +128,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
                 sourceId = filter.sourceId,
                 minimumCvss = filter.minimumCvss,
                 affectedProduct = filter.affectedProduct,
+                publishedYear = filter.publishedYear,
+                publishedMonth = filter.publishedMonth,
+                publishedDay = filter.publishedDay,
                 showCritical = filter.showCritical,
                 showHigh = filter.showHigh,
                 showMedium = filter.showMedium,
@@ -138,7 +151,7 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setQuery(value: String) {
-        _query.value = value
+        _query.value = value.toAsciiDigits()
     }
 
     fun setSeverity(value: String) {
@@ -156,6 +169,10 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     fun setAffectedProduct(value: String) {
         _affectedProduct.value = value
     }
+
+    fun setPublishedYear(value: String) { _publishedYear.value = value.toAsciiDigits().filter(Char::isDigit).take(4) }
+    fun setPublishedMonth(value: String) { _publishedMonth.value = value.toAsciiDigits().filter(Char::isDigit).take(2) }
+    fun setPublishedDay(value: String) { _publishedDay.value = value.toAsciiDigits().filter(Char::isDigit).take(2) }
 
     fun setSeverityVisible(severity: String, visible: Boolean) {
         if (severity !in severityOptions) return
@@ -179,7 +196,10 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
             severity = _severity.value,
             sourceId = _sourceId.value,
             minimumCvss = _minimumCvss.value,
-            affectedProduct = _affectedProduct.value
+            affectedProduct = _affectedProduct.value,
+            publishedYear = _publishedYear.value,
+            publishedMonth = _publishedMonth.value,
+            publishedDay = _publishedDay.value
         )
         val updated = (_filterPresets.value.filterNot { it.name == normalizedName } + preset)
         _filterPresets.value = updated
@@ -191,6 +211,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         _sourceId.value = preset.sourceId
         _minimumCvss.value = preset.minimumCvss
         _affectedProduct.value = preset.affectedProduct
+        _publishedYear.value = preset.publishedYear
+        _publishedMonth.value = preset.publishedMonth
+        _publishedDay.value = preset.publishedDay
     }
 
     fun deleteFilterPreset(preset: FilterPreset) {
@@ -208,6 +231,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
                 put("sourceId", preset.sourceId)
                 put("minimumCvss", preset.minimumCvss.toDouble())
                 put("affectedProduct", preset.affectedProduct)
+                put("publishedYear", preset.publishedYear)
+                put("publishedMonth", preset.publishedMonth)
+                put("publishedDay", preset.publishedDay)
             })
         }
         presetPreferences.edit().putString("filter_presets", array.toString()).apply()
@@ -225,7 +251,10 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
                     severity = item.optString("severity"),
                     sourceId = item.optString("sourceId"),
                     minimumCvss = item.optDouble("minimumCvss", 0.0).toFloat(),
-                    affectedProduct = item.optString("affectedProduct")
+                    affectedProduct = item.optString("affectedProduct"),
+                    publishedYear = item.optString("publishedYear"),
+                    publishedMonth = item.optString("publishedMonth"),
+                    publishedDay = item.optString("publishedDay")
                 )
             }.filter { it.name.isNotBlank() }
         } catch (_: Exception) {
@@ -351,6 +380,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         val sourceId: String,
         val minimumCvss: Float,
         val affectedProduct: String,
+        val publishedYear: Int,
+        val publishedMonth: Int,
+        val publishedDay: Int,
         val bookmarksOnly: Boolean,
         val unreadOnly: Boolean,
         val showCritical: Boolean,
@@ -359,6 +391,8 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         val showLow: Boolean,
         val showUnknown: Boolean
     )
+
+    private data class FilterDates(val minimumCvss: Float, val affectedProduct: String, val year: Int, val month: Int, val day: Int)
 
     private data class RecordModes(
         val bookmarksOnly: Boolean,
@@ -370,6 +404,14 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         const val RELEASES_API_URL = "https://api.github.com/repos/ErfanNahidi/SIFT/releases?per_page=20"
     }
 }
+
+private fun String.toAsciiDigits(): String = map { char ->
+    when (char) {
+        in '\u06F0'..'\u06F9' -> ('0'.code + (char.code - '\u06F0'.code)).toChar()
+        in '\u0660'..'\u0669' -> ('0'.code + (char.code - '\u0660'.code)).toChar()
+        else -> char
+    }
+}.joinToString("")
 
 internal fun trustedGitHubReleaseUrl(value: String): String? {
     val uri = try {
@@ -398,7 +440,10 @@ data class FilterPreset(
     val severity: String,
     val sourceId: String,
     val minimumCvss: Float,
-    val affectedProduct: String
+    val affectedProduct: String,
+    val publishedYear: String = "",
+    val publishedMonth: String = "",
+    val publishedDay: String = ""
 )
 
 sealed interface SyncState {

@@ -11,7 +11,8 @@ import androidx.room.ColumnInfo
         Index(value = ["bookmarked"]),
         Index(value = ["isRead"]),
         Index(value = ["severity"]),
-        Index(value = ["updatedAt"])
+        Index(value = ["updatedAt"]),
+        Index(value = ["publishedYear", "publishedMonth", "publishedDay"])
     ]
 )
 data class SiftRecord(
@@ -23,6 +24,9 @@ data class SiftRecord(
     val cvss: Float? = null,
     val affectedProducts: String = "",
     val publishedAt: String,
+    @ColumnInfo(defaultValue = "0") val publishedYear: Int = 0,
+    @ColumnInfo(defaultValue = "0") val publishedMonth: Int = 0,
+    @ColumnInfo(defaultValue = "0") val publishedDay: Int = 0,
     val updatedAt: String,
     val isSynthetic: Boolean,
     val bookmarked: Boolean = false,

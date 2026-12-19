@@ -148,6 +148,8 @@ object SiftSyncEngine {
         val affectedProducts = data.optJSONArray("affected_products")?.let { array ->
             (0 until array.length()).joinToString("\n") { index -> array.optString(index) }
         }.orEmpty()
+        val publishedAt = optString("published_at", "")
+        val publishedDate = Regex("^(\\d{4})-(\\d{2})-(\\d{2})").find(publishedAt)
         return SiftRecord(
             id = id,
             title = data.optString("title", id).ifBlank { id },
@@ -158,7 +160,10 @@ object SiftSyncEngine {
             affectedProducts = affectedProducts,
             affectedVersionsJson = data.optJSONArray("affected_versions")?.toString() ?: "[]",
             patchInfoJson = data.optJSONObject("patch_info")?.toString() ?: "{}",
-            publishedAt = optString("published_at", ""),
+            publishedAt = publishedAt,
+            publishedYear = publishedDate?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+            publishedMonth = publishedDate?.groupValues?.get(2)?.toIntOrNull()?.takeIf { it in 1..12 } ?: 0,
+            publishedDay = publishedDate?.groupValues?.get(3)?.toIntOrNull()?.takeIf { it in 1..31 } ?: 0,
             updatedAt = optString("updated_at", ""),
             isSynthetic = false
         )

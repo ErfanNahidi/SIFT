@@ -15,7 +15,12 @@ interface SiftDao {
         WHERE (:query = '' OR
             instr(lower(id), lower(:query)) > 0 OR
             instr(lower(title), lower(:query)) > 0 OR
+            instr(lower(coalesce(titleFa, '')), lower(:query)) > 0 OR
             instr(lower(description), lower(:query)) > 0 OR
+            instr(lower(publishedAt), lower(:query)) > 0 OR
+            CAST(publishedYear AS TEXT) = :query OR
+            printf('%02d', publishedMonth) = :query OR
+            printf('%02d', publishedDay) = :query OR
             instr(lower(sourceId), lower(:query)) > 0)
         AND (:severity = '' OR severity = :severity)
         AND (:sourceId = '' OR sourceId = :sourceId)
@@ -31,6 +36,9 @@ interface SiftDao {
         )
         AND (:bookmarksOnly = 0 OR bookmarked = 1)
         AND (:unreadOnly = 0 OR isRead = 0)
+        AND (:publishedYear = 0 OR publishedYear = :publishedYear)
+        AND (:publishedMonth = 0 OR publishedMonth = :publishedMonth)
+        AND (:publishedDay = 0 OR publishedDay = :publishedDay)
         ORDER BY updatedAt DESC, id ASC
         """
     )
@@ -46,7 +54,10 @@ interface SiftDao {
         showLow: Boolean = true,
         showUnknown: Boolean = true,
         bookmarksOnly: Boolean = false,
-        unreadOnly: Boolean = false
+        unreadOnly: Boolean = false,
+        publishedYear: Int = 0,
+        publishedMonth: Int = 0,
+        publishedDay: Int = 0
     ): PagingSource<Int, SiftRecord>
 
     @Query("SELECT * FROM sift_records WHERE id = :id LIMIT 1")
