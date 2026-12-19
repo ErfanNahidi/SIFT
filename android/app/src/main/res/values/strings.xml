@@ -55,6 +55,7 @@
     <string name="version_from">Version %1$s and later</string>
     <string name="version_after">After version %1$s</string>
     <string name="version_before">Before version %1$s</string>
+    <string name="version_range_excludes_from">NVD excludes %1$s and later from this affected range; this alone does not confirm the vendor’s first patched release.</string>
     <string name="version_through">Up to and including %1$s</string>
     <string name="version_bounds_unspecified">Version boundaries are not specified.</string>
     <string name="back">Back</string>

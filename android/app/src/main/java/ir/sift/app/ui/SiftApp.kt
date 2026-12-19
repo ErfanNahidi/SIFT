@@ -876,6 +876,9 @@ private fun PatchInfoSection(record: SiftRecord) {
     } catch (_: Exception) {
         org.json.JSONArray()
     }
+    val vulnerableEntries = (0 until affectedVersions.length())
+        .mapNotNull { affectedVersions.optJSONObject(it) }
+        .filter { it.optBoolean("vulnerable", true) }
     val patchStatus = patchInfo.optString("status", "unknown")
     val context = LocalContext.current
 
@@ -925,16 +928,14 @@ private fun PatchInfoSection(record: SiftRecord) {
                     )
                 )
             }
-            if (affectedVersions.length() == 0) {
+            if (vulnerableEntries.isEmpty()) {
                 Text(
                     stringResource(R.string.affected_versions_unknown),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            for (index in 0 until affectedVersions.length()) {
-                val affected = affectedVersions.optJSONObject(index) ?: continue
-                if (!affected.optBoolean("vulnerable", true)) continue
+            for (affected in vulnerableEntries) {
                 val criteria = affected.optString("product")
                 val parts = criteria.split(":")
                 val productLabel = if (parts.size > 4) "${parts[3]}:${parts[4]}" else criteria
@@ -964,6 +965,15 @@ private fun PatchInfoSection(record: SiftRecord) {
                         color = MaterialTheme.colorScheme.secondary
                     )
                     Text(range, style = MaterialTheme.typography.bodyMedium)
+                    if (endExcluding != null) {
+                        Text(
+                            stringResource(R.string.version_range_excludes_from, endExcluding),
+                            style = MaterialTheme.typography.bodySmall.merge(
+                                TextStyle(textDirection = TextDirection.ContentOrLtr)
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
             patchInfo.optString("source_url")

@@ -55,6 +55,7 @@
     <string name="version_from">نسخهٔ %1$s و نسخه‌های بعد</string>
     <string name="version_after">پس از نسخهٔ %1$s</string>
     <string name="version_before">پیش از نسخهٔ %1$s</string>
+    <string name="version_range_excludes_from">NVD نسخهٔ %1$s و بالاتر را از این بازهٔ آسیب‌پذیر خارج می‌داند؛ این به‌تنهایی تأیید نسخهٔ وصله‌شدهٔ سازنده نیست.</string>
     <string name="version_through">تا نسخهٔ %1$s (شامل)</string>
     <string name="version_bounds_unspecified">مرز نسخه مشخص نشده است.</string>
     <string name="back">بازگشت</string>
