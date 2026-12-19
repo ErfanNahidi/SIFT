@@ -14,7 +14,7 @@ val signingValues = listOf(
 val releaseSigningConfigured = signingValues.all { !it.isNullOrBlank() }
 
 android {
-    namespace = "com.sift.app"
+    namespace = "ir.sift.app"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
 
@@ -22,8 +22,8 @@ android {
         applicationId = "com.sift.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.2.3.1-alpha"
+        versionCode = 14
+        versionName = "0.2.3.2-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
