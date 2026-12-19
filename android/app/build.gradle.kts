@@ -14,12 +14,12 @@ val signingValues = listOf(
 val releaseSigningConfigured = signingValues.all { !it.isNullOrBlank() }
 
 android {
-    namespace = "ir.sift.app"
+    namespace = "com.sift.app"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "ir.sift.app"
+        applicationId = "com.sift.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 13
