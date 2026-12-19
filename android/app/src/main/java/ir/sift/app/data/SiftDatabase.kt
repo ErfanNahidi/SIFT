@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [SiftRecord::class], version = 4, exportSchema = false)
+@Database(entities = [SiftRecord::class], version = 5, exportSchema = false)
 abstract class SiftDatabase : RoomDatabase() {
     abstract fun siftDao(): SiftDao
 
@@ -22,7 +22,7 @@ abstract class SiftDatabase : RoomDatabase() {
                     SiftDatabase::class.java,
                     "sift.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }
@@ -51,6 +51,13 @@ abstract class SiftDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE sift_records ADD COLUMN titleFa TEXT")
                 db.execSQL("ALTER TABLE sift_records ADD COLUMN descriptionFa TEXT")
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sift_records ADD COLUMN affectedVersionsJson TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE sift_records ADD COLUMN patchInfoJson TEXT NOT NULL DEFAULT '{}'")
             }
         }
 

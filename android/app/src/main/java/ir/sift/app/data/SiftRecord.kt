@@ -29,5 +29,9 @@ data class SiftRecord(
     @ColumnInfo(defaultValue = "0")
     val isRead: Boolean = false,
     val titleFa: String? = null,
-    val descriptionFa: String? = null
+    val descriptionFa: String? = null,
+    @ColumnInfo(defaultValue = "'[]'")
+    val affectedVersionsJson: String = "[]",
+    @ColumnInfo(defaultValue = "'{}'")
+    val patchInfoJson: String = "{}"
 )

@@ -193,7 +193,7 @@ fun SiftApp(
                             if (selectedRecordId != null) {
                                 selectedRecord?.id ?: stringResource(R.string.record_details)
                             } else {
-                                destinationTitle(destination)
+                                stringResource(R.string.app_name)
                             },
                             style = if (selectedRecordId != null) {
                                 MaterialTheme.typography.titleMedium.merge(
@@ -314,7 +314,7 @@ fun SiftApp(
                     syncState = syncState,
                     onSyncNow = viewModel::syncNow,
                     onSyncScheduleChange = { interval, wifiOnly ->
-                        ir.sift.app.scheduleBackgroundSync(context, interval, wifiOnly)
+                        ir.sift.app.scheduleBackgroundSync(context, interval, wifiOnly, replaceExisting = true)
                     },
                     onManageNotifications = manageNotifications,
                     modifier = Modifier.padding(padding)
@@ -346,17 +346,9 @@ fun SiftApp(
                     onSyncNow = viewModel::syncNow,
                     modifier = Modifier.padding(padding)
                 )
-            }
+        }
         }
     }
-}
-
-@Composable
-private fun destinationTitle(destination: SiftDestination) = when (destination) {
-    SiftDestination.Feed -> stringResource(R.string.feed_title)
-    SiftDestination.Updates -> stringResource(R.string.updates_title)
-    SiftDestination.Watchlist -> stringResource(R.string.watchlist_title)
-    SiftDestination.Settings -> stringResource(R.string.settings_title)
 }
 
 @Composable
@@ -425,8 +417,29 @@ private fun RecordListScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 20.dp)
     ) {
+        Text(
+            text = when (destination) {
+                SiftDestination.Feed -> stringResource(R.string.feed_title)
+                SiftDestination.Updates -> stringResource(R.string.updates_title)
+                SiftDestination.Watchlist -> stringResource(R.string.watchlist_title)
+                SiftDestination.Settings -> stringResource(R.string.settings_title)
+            },
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+        )
+        if (destination == SiftDestination.Feed) {
+            Text(
+                text = stringResource(R.string.feed_intro_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 14.dp)
+            )
+        } else {
+            Spacer(Modifier.size(10.dp))
+        }
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -703,6 +716,7 @@ private fun RecordCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                PatchSummaryLine(record)
                 if (record.isSynthetic) {
                     Text(
                         text = stringResource(R.string.synthetic_badge),
@@ -725,6 +739,32 @@ private fun RecordCard(
             }
         }
     }
+}
+
+@Composable
+private fun PatchSummaryLine(record: SiftRecord) {
+    val patchInfo = try {
+        org.json.JSONObject(record.patchInfoJson)
+    } catch (_: Exception) {
+        org.json.JSONObject()
+    }
+    val fixedVersions = patchInfo.optJSONArray("fixed_versions")
+    val firstFixed = fixedVersions?.optJSONObject(0)
+    val fixedVersion = firstFixed?.optString("version")?.takeIf { it.isNotBlank() }
+    val isCommit = firstFixed?.optString("range_type")?.equals("GIT", ignoreCase = true) == true
+    val text = when {
+        fixedVersion != null && isCommit -> stringResource(R.string.patch_card_commit, fixedVersion)
+        fixedVersion != null -> stringResource(R.string.patch_card_fixed, fixedVersion)
+        runCatching { org.json.JSONArray(record.affectedVersionsJson).length() > 0 }.getOrDefault(false) ->
+            stringResource(R.string.patch_card_range)
+        else -> null
+    } ?: return
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium.merge(TextStyle(textDirection = TextDirection.ContentOrLtr)),
+        color = if (fixedVersion != null) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
@@ -769,6 +809,8 @@ private fun RecordDetails(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(if (showPersianNews) record.descriptionFa ?: record.description else record.description, style = MaterialTheme.typography.bodyLarge)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        PatchInfoSection(record)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         MetadataRow(stringResource(R.string.source_label), record.sourceId, ltr = true)
         record.cvss?.let { cvss ->
@@ -817,6 +859,120 @@ private fun RecordDetails(
                     )
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PatchInfoSection(record: SiftRecord) {
+    val patchInfo = try {
+        org.json.JSONObject(record.patchInfoJson)
+    } catch (_: Exception) {
+        org.json.JSONObject()
+    }
+    val fixedVersions = patchInfo.optJSONArray("fixed_versions") ?: org.json.JSONArray()
+    val affectedVersions = try {
+        org.json.JSONArray(record.affectedVersionsJson)
+    } catch (_: Exception) {
+        org.json.JSONArray()
+    }
+    val patchStatus = patchInfo.optString("status", "unknown")
+    val context = LocalContext.current
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                stringResource(R.string.patch_info_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = when (patchStatus) {
+                    "fixed_version_available" -> stringResource(R.string.patch_info_available)
+                    "fix_commit_available" -> stringResource(R.string.patch_info_commit_available)
+                    "no_fixed_version_listed" -> stringResource(R.string.patch_info_not_listed)
+                    else -> stringResource(R.string.patch_info_unknown)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (patchStatus == "fixed_version_available" || patchStatus == "fix_commit_available") {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+            for (index in 0 until fixedVersions.length()) {
+                val fixed = fixedVersions.optJSONObject(index) ?: continue
+                val packageName = listOf(fixed.optString("ecosystem"), fixed.optString("package"))
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+                val rangeType = fixed.optString("range_type")
+                val version = fixed.optString("version")
+                Text(
+                    text = if (rangeType.equals("GIT", ignoreCase = true)) {
+                        stringResource(R.string.patch_info_commit, packageName, version)
+                    } else {
+                        stringResource(R.string.patch_info_fixed_version, packageName, version)
+                    },
+                    style = MaterialTheme.typography.bodyMedium.merge(
+                        TextStyle(textDirection = TextDirection.ContentOrLtr)
+                    )
+                )
+            }
+            if (affectedVersions.length() == 0) {
+                Text(
+                    stringResource(R.string.affected_versions_unknown),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            for (index in 0 until affectedVersions.length()) {
+                val affected = affectedVersions.optJSONObject(index) ?: continue
+                if (!affected.optBoolean("vulnerable", true)) continue
+                val criteria = affected.optString("product")
+                val parts = criteria.split(":")
+                val productLabel = if (parts.size > 4) "${parts[3]}:${parts[4]}" else criteria
+                val exact = affected.optString("version").takeIf { it.isNotBlank() }
+                val startIncluding = affected.optString("start_including").takeIf { it.isNotBlank() }
+                val startExcluding = affected.optString("start_excluding").takeIf { it.isNotBlank() }
+                val endIncluding = affected.optString("end_including").takeIf { it.isNotBlank() }
+                val endExcluding = affected.optString("end_excluding").takeIf { it.isNotBlank() }
+                val range = when {
+                    exact != null -> stringResource(R.string.version_only, exact)
+                    startIncluding != null && endExcluding != null -> stringResource(R.string.version_from_before, startIncluding, endExcluding)
+                    startIncluding != null && endIncluding != null -> stringResource(R.string.version_from_through, startIncluding, endIncluding)
+                    startExcluding != null && endExcluding != null -> stringResource(R.string.version_after_before, startExcluding, endExcluding)
+                    startExcluding != null && endIncluding != null -> stringResource(R.string.version_after_through, startExcluding, endIncluding)
+                    startIncluding != null -> stringResource(R.string.version_from, startIncluding)
+                    startExcluding != null -> stringResource(R.string.version_after, startExcluding)
+                    endExcluding != null -> stringResource(R.string.version_before, endExcluding)
+                    endIncluding != null -> stringResource(R.string.version_through, endIncluding)
+                    else -> stringResource(R.string.version_bounds_unspecified)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        productLabel,
+                        style = MaterialTheme.typography.labelMedium.merge(
+                            TextStyle(textDirection = TextDirection.ContentOrLtr)
+                        ),
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Text(range, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            patchInfo.optString("source_url")
+                .takeIf { patchStatus != "unknown" && it.startsWith("https://") }
+                ?.let { sourceUrl ->
+                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sourceUrl))) }) {
+                        Text(stringResource(R.string.patch_info_source))
+                    }
+                }
         }
     }
 }
@@ -934,15 +1090,20 @@ private fun SettingsScreen(
         .getString(APP_LANGUAGE_KEY, "")
         .orEmpty()
     val preferences = context.getSharedPreferences(PREFERENCES_NAME, 0)
-    var syncInterval by rememberSaveable { mutableStateOf(preferences.getLong("sync_interval_minutes", 360L)) }
+    var syncInterval by rememberSaveable { mutableStateOf(preferences.getLong("sync_interval_minutes", 720L)) }
     var wifiOnly by rememberSaveable { mutableStateOf(preferences.getBoolean("sync_wifi_only", true)) }
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
+        Text(
+            stringResource(R.string.settings_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold
+        )
         SettingsSection(stringResource(R.string.theme_title)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = themeMode == THEME_SYSTEM, onClick = { onThemeModeChange(THEME_SYSTEM) },
@@ -1011,13 +1172,13 @@ private fun SettingsScreen(
             Text(stringResource(R.string.sync_schedule_body), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(30L, 60L, 180L, 360L, 720L).forEach { minutes ->
+                listOf(180L, 360L, 720L, 1_440L).forEach { minutes ->
                     FilterChip(selected = syncInterval == minutes, onClick = {
                         syncInterval = minutes
                         onSyncScheduleChange(minutes, wifiOnly)
                     }, label = { Text(stringResource(when (minutes) {
-                        30L -> R.string.sync_30m; 60L -> R.string.sync_1h; 180L -> R.string.sync_3h
-                        360L -> R.string.sync_6h; else -> R.string.sync_12h
+                        180L -> R.string.sync_3h; 360L -> R.string.sync_6h
+                        720L -> R.string.sync_12h; else -> R.string.sync_24h
                     })) })
                 }
             }

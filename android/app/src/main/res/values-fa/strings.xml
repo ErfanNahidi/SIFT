@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">سیفت</string>
     <string name="feed_title">اطلاعات امنیتی</string>
+    <string name="feed_intro_body">نمایی آرام و روشن از آسیب‌پذیری‌هایی که ارزش توجه دارند.</string>
     <string name="search_hint">جست‌وجوی اطلاعات</string>
     <string name="synthetic_badge">داده آزمایشی</string>
     <string name="severity_unknown">نامشخص</string>
@@ -34,6 +35,28 @@
     <string name="notification_keywords_label">فناوری‌های پیگیری‌شده</string>
     <string name="notification_keywords_hint">مثلاً Android، Apache، Cisco</string>
     <string name="record_details">جزئیات رکورد</string>
+    <string name="patch_info_title">وضعیت وصله و نسخه‌ها</string>
+    <string name="patch_info_available">نسخهٔ اصلاح‌شده در OSV ثبت شده است.</string>
+    <string name="patch_info_commit_available">OSV یک commit اصلاحی گزارش می‌کند؛ نسخهٔ انتشار مشخص نشده است.</string>
+    <string name="patch_info_not_listed">OSV نسخهٔ اصلاحی مشخصی فهرست نکرده؛ این به معنی نبود وصله نیست.</string>
+    <string name="patch_info_unknown">منبع بررسی‌شده وضعیت وصله را تأیید نمی‌کند.</string>
+    <string name="patch_info_fixed_version">%1$s: اصلاح‌شده در نسخهٔ %2$s</string>
+    <string name="patch_info_commit">%1$s: اصلاح در commit %2$s</string>
+    <string name="patch_info_source">نمایش منبع وصله</string>
+    <string name="affected_versions_unknown">مرز نسخه‌های آسیب‌پذیر در رکورد NVD مشخص نشده است.</string>
+    <string name="patch_card_fixed">نسخهٔ اصلاحی: %1$s</string>
+    <string name="patch_card_commit">commit اصلاح: %1$s</string>
+    <string name="patch_card_range">بازهٔ نسخه‌های آسیب‌پذیر در جزئیات</string>
+    <string name="version_only">فقط نسخهٔ %1$s</string>
+    <string name="version_from_before">از %1$s تا پیش از %2$s</string>
+    <string name="version_from_through">از %1$s تا نسخهٔ %2$s (شامل)</string>
+    <string name="version_after_before">پس از %1$s تا پیش از %2$s</string>
+    <string name="version_after_through">پس از %1$s تا نسخهٔ %2$s (شامل)</string>
+    <string name="version_from">نسخهٔ %1$s و نسخه‌های بعد</string>
+    <string name="version_after">پس از نسخهٔ %1$s</string>
+    <string name="version_before">پیش از نسخهٔ %1$s</string>
+    <string name="version_through">تا نسخهٔ %1$s (شامل)</string>
+    <string name="version_bounds_unspecified">مرز نسخه مشخص نشده است.</string>
     <string name="back">بازگشت</string>
     <string name="add_bookmark">افزودن به فهرست پیگیری</string>
     <string name="remove_bookmark">حذف از فهرست پیگیری</string>
@@ -60,8 +83,8 @@
     <string name="settings_sync_title">همگام‌سازی و اعلان‌ها</string>
     <string name="settings_sync_body">SIFT فهرست عمومی را با HTTPS می‌خواند. هنگام اتصال دستگاه، همگام‌سازی پس‌زمینه طبق بازهٔ انتخابی انجام می‌شود؛ اندروید برای کاهش مصرف باتری ممکن است آن را عقب بیندازد. خود فهرست Cloudflare طبق برنامهٔ سرور به‌روز می‌شود.</string>
     <string name="sync_schedule_title">تازه‌سازی خودکار</string>
-    <string name="sync_schedule_body">اندروید تازه‌سازی را با فاصلهٔ زمانی تقریبی اجرا می‌کند و ممکن است آن را عقب بیندازد. دادهٔ تازه فقط پس از انتشار در سرور Cloudflare دریافت می‌شود؛ تازه‌سازی دستی همیشه در دسترس است.</string>
-    <string name="sync_30m">۳۰ دقیقه</string><string name="sync_1h">۱ ساعت</string><string name="sync_3h">۳ ساعت</string><string name="sync_6h">۶ ساعت</string><string name="sync_12h">۱۲ ساعت</string>
+    <string name="sync_schedule_body">پیشنهاد کم‌مصرف: هر ۱۲ ساعت، فقط با وای‌فای و وقتی وضعیت باتری مناسب است. اندروید ممکن است اجرای پس‌زمینه را برای صرفه‌جویی عقب بیندازد. Cloudflare طبق برنامهٔ خودش داده را منتشر می‌کند؛ تازه‌سازی دستی همیشه در دسترس است.</string>
+    <string name="sync_3h">۳ ساعت</string><string name="sync_6h">۶ ساعت</string><string name="sync_12h">۱۲ ساعت</string><string name="sync_24h">۲۴ ساعت</string>
     <string name="sync_wifi_only">فقط وای‌فای و هنگام مناسب‌بودن باتری</string>
     <string name="sync_ready">فهرست CVE برای همگام‌سازی آماده است.</string>
     <string name="sync_in_progress">در حال همگام‌سازی…</string>

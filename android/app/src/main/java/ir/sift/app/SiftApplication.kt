@@ -19,9 +19,14 @@ class SiftApplication : Application() {
     }
 }
 
-fun scheduleBackgroundSync(context: android.content.Context, intervalMinutes: Long? = null, wifiOnly: Boolean? = null) {
+fun scheduleBackgroundSync(
+    context: android.content.Context,
+    intervalMinutes: Long? = null,
+    wifiOnly: Boolean? = null,
+    replaceExisting: Boolean = false
+) {
     val preferences = context.getSharedPreferences("sift_preferences", android.content.Context.MODE_PRIVATE)
-    val interval = intervalMinutes ?: preferences.getLong("sync_interval_minutes", 360L)
+    val interval = intervalMinutes ?: preferences.getLong("sync_interval_minutes", 720L)
     val unmetered = wifiOnly ?: preferences.getBoolean("sync_wifi_only", true)
     preferences.edit().putLong("sync_interval_minutes", interval).putBoolean("sync_wifi_only", unmetered).apply()
     val request = PeriodicWorkRequestBuilder<SiftSyncWorker>(interval, TimeUnit.MINUTES)
@@ -35,7 +40,7 @@ fun scheduleBackgroundSync(context: android.content.Context, intervalMinutes: Lo
         .build()
     WorkManager.getInstance(context).enqueueUniquePeriodicWork(
         SiftSyncWorker.UNIQUE_PERIODIC_WORK,
-        ExistingPeriodicWorkPolicy.UPDATE,
+        if (replaceExisting) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
         request
     )
 }

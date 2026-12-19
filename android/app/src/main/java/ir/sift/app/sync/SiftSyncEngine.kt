@@ -35,6 +35,7 @@ object SiftSyncEngine {
     private const val PREFERENCES = "sift_sync_state"
     private const val SNAPSHOT_ETAG = "snapshot_etag"
     private const val LAST_DATASET_VERSION = "github_dataset_version"
+    private const val PERSIAN_TRANSLATIONS_ETAG = "persian_translations_etag"
     private const val DATABASE_BATCH_SIZE = 900
     private const val MAX_JSON_RESPONSE_BYTES = 32 * 1024 * 1024
     private const val DATASET_URL = "https://raw.githubusercontent.com/ErfanNahidi/SIFT-Database/develop/snapshots/latest.json"
@@ -115,7 +116,11 @@ object SiftSyncEngine {
     private suspend fun syncPersianTranslations(context: Context, dao: ir.sift.app.data.SiftDao) {
         if (context.getSharedPreferences("sift_preferences", Context.MODE_PRIVATE)
                 .getString("app_language", "") != "fa") return
-        val response = getSnapshotResponse(PERSIAN_TRANSLATIONS_URL, null)
+        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val response = getSnapshotResponse(
+            PERSIAN_TRANSLATIONS_URL,
+            preferences.getString(PERSIAN_TRANSLATIONS_ETAG, null)
+        )
         if (response.notModified) return
         val payload = JSONObject(response.body)
         val translations = payload.optJSONArray("translations") ?: return
@@ -125,6 +130,9 @@ object SiftSyncEngine {
             val title = item.optString("title").takeIf { it.isNotBlank() } ?: continue
             val description = item.optString("description").takeIf { it.isNotBlank() } ?: continue
             dao.updatePersianTranslation(id, title, description)
+        }
+        response.etag?.let { etag ->
+            preferences.edit().putString(PERSIAN_TRANSLATIONS_ETAG, etag).apply()
         }
     }
 
@@ -148,6 +156,8 @@ object SiftSyncEngine {
             sourceId = sourceId,
             cvss = cvss?.toFloat(),
             affectedProducts = affectedProducts,
+            affectedVersionsJson = data.optJSONArray("affected_versions")?.toString() ?: "[]",
+            patchInfoJson = data.optJSONObject("patch_info")?.toString() ?: "{}",
             publishedAt = optString("published_at", ""),
             updatedAt = optString("updated_at", ""),
             isSynthetic = false

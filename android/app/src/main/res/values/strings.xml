@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">SIFT</string>
     <string name="feed_title">Security Feed</string>
+    <string name="feed_intro_body">A calmer view of the vulnerabilities worth your attention.</string>
     <string name="search_hint">Search intelligence</string>
     <string name="synthetic_badge">TEST FIXTURE</string>
     <string name="severity_unknown">Unknown</string>
@@ -34,6 +35,28 @@
     <string name="notification_keywords_label">Watched technologies</string>
     <string name="notification_keywords_hint">For example: Android, Apache, Cisco</string>
     <string name="record_details">Record details</string>
+    <string name="patch_info_title">Patch and version information</string>
+    <string name="patch_info_available">A fixed version is listed in OSV.</string>
+    <string name="patch_info_commit_available">OSV lists a fix commit; a release version was not identified.</string>
+    <string name="patch_info_not_listed">OSV does not list a fixed version. This does not confirm that no patch exists.</string>
+    <string name="patch_info_unknown">Patch status is not confirmed by the checked source.</string>
+    <string name="patch_info_fixed_version">%1$s: fixed in version %2$s</string>
+    <string name="patch_info_commit">%1$s: fix commit %2$s</string>
+    <string name="patch_info_source">Open patch source</string>
+    <string name="affected_versions_unknown">Affected version boundaries are not specified in the NVD record.</string>
+    <string name="patch_card_fixed">Fix listed: %1$s</string>
+    <string name="patch_card_commit">Fix commit: %1$s</string>
+    <string name="patch_card_range">Affected version range in details</string>
+    <string name="version_only">Only version %1$s</string>
+    <string name="version_from_before">From %1$s to before %2$s</string>
+    <string name="version_from_through">From %1$s through %2$s</string>
+    <string name="version_after_before">After %1$s to before %2$s</string>
+    <string name="version_after_through">After %1$s through %2$s</string>
+    <string name="version_from">Version %1$s and later</string>
+    <string name="version_after">After version %1$s</string>
+    <string name="version_before">Before version %1$s</string>
+    <string name="version_through">Up to and including %1$s</string>
+    <string name="version_bounds_unspecified">Version boundaries are not specified.</string>
     <string name="back">Back</string>
     <string name="add_bookmark">Add to watchlist</string>
     <string name="remove_bookmark">Remove from watchlist</string>
@@ -60,8 +83,8 @@
     <string name="settings_sync_title">Synchronization and notifications</string>
     <string name="settings_sync_body">SIFT reads the public feed over HTTPS. Background sync follows your selected interval when the device is online; Android may defer it to save battery. The Cloudflare feed itself updates on its server schedule.</string>
     <string name="sync_schedule_title">Automatic refresh</string>
-    <string name="sync_schedule_body">Android runs refreshes at an approximate interval and may defer them. Cloudflare publishes new feed data on its own schedule; manual refresh is always available.</string>
-    <string name="sync_30m">30m</string><string name="sync_1h">1h</string><string name="sync_3h">3h</string><string name="sync_6h">6h</string><string name="sync_12h">12h</string>
+    <string name="sync_schedule_body">Recommended: every 12 hours on Wi-Fi while the battery is healthy. Android may defer background work to save power. Cloudflare publishes on its own schedule; manual refresh is always available.</string>
+    <string name="sync_3h">3h</string><string name="sync_6h">6h</string><string name="sync_12h">12h</string><string name="sync_24h">24h</string>
     <string name="sync_wifi_only">Wi-Fi only and battery not low</string>
     <string name="sync_ready">CVE feed is ready to synchronize.</string>
     <string name="sync_in_progress">Syncing…</string>
