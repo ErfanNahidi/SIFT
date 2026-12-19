@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Search
@@ -174,6 +176,8 @@ fun SiftApp(
     val publishedYear by viewModel.publishedYear.collectAsStateWithLifecycle()
     val publishedMonth by viewModel.publishedMonth.collectAsStateWithLifecycle()
     val publishedDay by viewModel.publishedDay.collectAsStateWithLifecycle()
+    val publishedAfter by viewModel.publishedAfter.collectAsStateWithLifecycle()
+    val historicalSearchRunning by viewModel.historicalSearchRunning.collectAsStateWithLifecycle()
     val filterPresets by viewModel.filterPresets.collectAsStateWithLifecycle()
     val visibleSeverities by viewModel.visibleSeverities.collectAsStateWithLifecycle()
     val notificationKeywords by viewModel.notificationKeywords.collectAsStateWithLifecycle()
@@ -342,6 +346,8 @@ fun SiftApp(
                     publishedYear = publishedYear,
                     publishedMonth = publishedMonth,
                     publishedDay = publishedDay,
+                    publishedAfter = publishedAfter,
+                    historicalSearchRunning = historicalSearchRunning,
                     filterPresets = filterPresets,
                     records = records,
                     onQueryChange = viewModel::setQuery,
@@ -352,6 +358,7 @@ fun SiftApp(
                     onPublishedYearChange = viewModel::setPublishedYear,
                     onPublishedMonthChange = viewModel::setPublishedMonth,
                     onPublishedDayChange = viewModel::setPublishedDay,
+                    onPublishedAfterChange = viewModel::setPublishedAfter,
                     onSavePreset = viewModel::saveFilterPreset,
                     onApplyPreset = viewModel::applyFilterPreset,
                     onDeletePreset = viewModel::deleteFilterPreset,
@@ -413,6 +420,8 @@ private fun RecordListScreen(
     publishedYear: String,
     publishedMonth: String,
     publishedDay: String,
+    publishedAfter: String,
+    historicalSearchRunning: Boolean,
     filterPresets: List<ir.sift.app.ui.FilterPreset>,
     records: LazyPagingItems<SiftRecord>,
     onQueryChange: (String) -> Unit,
@@ -423,6 +432,7 @@ private fun RecordListScreen(
     onPublishedYearChange: (String) -> Unit,
     onPublishedMonthChange: (String) -> Unit,
     onPublishedDayChange: (String) -> Unit,
+    onPublishedAfterChange: (String) -> Unit,
     onSavePreset: (String) -> Unit,
     onApplyPreset: (FilterPreset) -> Unit,
     onDeletePreset: (FilterPreset) -> Unit,
@@ -433,7 +443,7 @@ private fun RecordListScreen(
     modifier: Modifier = Modifier
 ) {
     var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
-    val hasAdvancedFilters = sourceId.isNotBlank() || minimumCvss > 0f || affectedProduct.isNotBlank() || publishedYear.isNotBlank() || publishedMonth.isNotBlank() || publishedDay.isNotBlank()
+    val hasAdvancedFilters = sourceId.isNotBlank() || minimumCvss > 0f || affectedProduct.isNotBlank() || publishedYear.isNotBlank() || publishedMonth.isNotBlank() || publishedDay.isNotBlank() || publishedAfter.isNotBlank()
 
     Column(
         modifier = modifier
@@ -447,61 +457,67 @@ private fun RecordListScreen(
                 SiftDestination.Watchlist -> stringResource(R.string.watchlist_title)
                 SiftDestination.Settings -> stringResource(R.string.settings_title)
             },
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
         )
         if (destination == SiftDestination.Feed) {
             Text(
                 text = stringResource(R.string.feed_intro_body),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 14.dp)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 6.dp)
             )
         } else {
             Spacer(Modifier.size(10.dp))
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            placeholder = { Text(stringResource(R.string.search_hint)) },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp)
-        )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(if (hasAdvancedFilters) R.string.advanced_filters_active else R.string.advanced_filters),
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (hasAdvancedFilters) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                placeholder = { Text(stringResource(R.string.search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp)
             )
-            TextButton(onClick = { showAdvancedFilters = true }) {
-                Icon(Icons.Outlined.Settings, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.configure_filters))
+            IconButton(
+                onClick = { showAdvancedFilters = true },
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(
+                    if (hasAdvancedFilters) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant
+                )
+            ) {
+                Icon(
+                    Icons.Outlined.Settings,
+                    contentDescription = stringResource(if (hasAdvancedFilters) R.string.advanced_filters_active else R.string.configure_filters),
+                    tint = if (hasAdvancedFilters) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (hasAdvancedFilters) {
-                TextButton(onClick = {
+                IconButton(onClick = {
                     onSourceIdChange("")
                     onMinimumCvssChange(0f)
                     onAffectedProductChange("")
                     onPublishedYearChange("")
                     onPublishedMonthChange("")
                     onPublishedDayChange("")
-                }) {
-                    Text(stringResource(R.string.clear_filters))
+                    onPublishedAfterChange("")
+                }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.clear_filters))
                 }
             }
         }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 8.dp)
+            contentPadding = PaddingValues(vertical = 4.dp)
         ) {
             items(SEVERITY_FILTERS) { filter ->
                 FilterChip(
@@ -526,6 +542,15 @@ private fun RecordListScreen(
                     )
                 }
             }
+            if (publishedAfter.isNotBlank()) {
+                item(key = "active-published-after") {
+                    FilterChip(
+                        selected = true,
+                        onClick = { showAdvancedFilters = true },
+                        label = { Text(stringResource(R.string.date_after_filter_active, publishedAfter)) }
+                    )
+                }
+            }
         }
         if (destination == SiftDestination.Updates) {
             Text(
@@ -535,7 +560,7 @@ private fun RecordListScreen(
             )
         }
         when {
-            records.loadState.refresh is LoadState.Loading -> LoadingState()
+            records.loadState.refresh is LoadState.Loading || (historicalSearchRunning && records.itemCount == 0) -> LoadingState()
             records.loadState.refresh is LoadState.Error -> {
                 ErrorState(
                     text = stringResource(R.string.load_error),
@@ -558,7 +583,7 @@ private fun RecordListScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(
                         count = records.itemCount,
@@ -601,6 +626,7 @@ private fun RecordListScreen(
                 publishedYear = publishedYear,
                 publishedMonth = publishedMonth,
                 publishedDay = publishedDay,
+                publishedAfter = publishedAfter,
                 onSourceIdChange = onSourceIdChange,
                 onMinimumCvssChange = onMinimumCvssChange,
                 filterPresets = filterPresets,
@@ -608,6 +634,7 @@ private fun RecordListScreen(
                 onPublishedYearChange = onPublishedYearChange,
                 onPublishedMonthChange = onPublishedMonthChange,
                 onPublishedDayChange = onPublishedDayChange,
+                onPublishedAfterChange = onPublishedAfterChange,
                 onReset = {
                     onSourceIdChange("")
                     onMinimumCvssChange(0f)
@@ -615,6 +642,7 @@ private fun RecordListScreen(
                     onPublishedYearChange("")
                     onPublishedMonthChange("")
                     onPublishedDayChange("")
+                    onPublishedAfterChange("")
                 },
                 onApply = { showAdvancedFilters = false },
                 onSavePreset = onSavePreset,
@@ -635,12 +663,14 @@ private fun AdvancedFiltersSheet(
     publishedYear: String,
     publishedMonth: String,
     publishedDay: String,
+    publishedAfter: String,
     onSourceIdChange: (String) -> Unit,
     onMinimumCvssChange: (Float) -> Unit,
     onAffectedProductChange: (String) -> Unit,
     onPublishedYearChange: (String) -> Unit,
     onPublishedMonthChange: (String) -> Unit,
     onPublishedDayChange: (String) -> Unit,
+    onPublishedAfterChange: (String) -> Unit,
     onReset: () -> Unit,
     onApply: () -> Unit,
     onSavePreset: (String) -> Unit,
@@ -664,6 +694,15 @@ private fun AdvancedFiltersSheet(
                 modifier = Modifier.weight(1f), label = { Text(stringResource(R.string.published_day_short)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
         }
+        OutlinedTextField(
+            value = publishedAfter,
+            onValueChange = onPublishedAfterChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.published_after)) },
+            placeholder = { Text("YYYY-MM-DD") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+            singleLine = true
+        )
         OutlinedTextField(
             value = sourceId,
             onValueChange = onSourceIdChange,
@@ -738,12 +777,12 @@ private fun RecordCard(
         onClick = onOpen
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -764,16 +803,16 @@ private fun RecordCard(
                 }
                 Text(
                     text = if (showPersianNews) record.titleFa ?: record.title else record.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (record.isRead) FontWeight.Medium else FontWeight.Bold,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     if (showPersianNews) record.descriptionFa ?: record.description else record.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 PatchSummaryLine(record)
@@ -852,9 +891,11 @@ private fun PatchSummaryLine(record: SiftRecord) {
     } ?: return
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium.merge(TextStyle(textDirection = TextDirection.ContentOrLtr)),
+        style = MaterialTheme.typography.labelSmall.merge(TextStyle(textDirection = TextDirection.ContentOrLtr)),
         color = if (fixedVersion != null) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onSurfaceVariant
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
     )
 }
 

@@ -130,5 +130,7 @@
     <string name="published_year_short">Year</string>
     <string name="published_month_short">Month</string>
     <string name="published_day_short">Day</string>
+    <string name="published_after">Published on or after</string>
+    <string name="date_after_filter_active">From %1$s</string>
     <string name="date_filter_active">Date: %1$s-%2$s-%3$s</string>
 </resources>

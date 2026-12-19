@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -55,6 +57,11 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     val publishedMonth: StateFlow<String> = _publishedMonth.asStateFlow()
     private val _publishedDay = MutableStateFlow("")
     val publishedDay: StateFlow<String> = _publishedDay.asStateFlow()
+    private val _publishedAfter = MutableStateFlow("")
+    val publishedAfter: StateFlow<String> = _publishedAfter.asStateFlow()
+    private val _historicalSearchRunning = MutableStateFlow(false)
+    val historicalSearchRunning: StateFlow<Boolean> = _historicalSearchRunning.asStateFlow()
+    private var historicalSearchJob: Job? = null
 
     private val presetPreferences = application.getSharedPreferences("sift_preferences", android.content.Context.MODE_PRIVATE)
     private val severityOptions = setOf("critical", "high", "medium", "low", "unknown")
@@ -89,10 +96,13 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         combine(_query, _severity, _sourceId) { query, severity, sourceId ->
             Triple(query, severity, sourceId)
         },
-        combine(_minimumCvss, _affectedProduct, _publishedYear, _publishedMonth, _publishedDay) { minimumCvss, affectedProduct, year, month, day ->
-        FilterDates(minimumCvss, affectedProduct, year.toIntOrNull()?.takeIf { it in 1900..9999 } ?: 0,
-            month.toIntOrNull()?.takeIf { it in 1..12 } ?: 0, day.toIntOrNull()?.takeIf { it in 1..31 } ?: 0)
-        },
+        combine(
+            combine(_minimumCvss, _affectedProduct, _publishedYear, _publishedMonth, _publishedDay) { minimumCvss, affectedProduct, year, month, day ->
+                FilterDates(minimumCvss, affectedProduct, year.toIntOrNull()?.takeIf { it in 1900..9999 } ?: 0,
+                    month.toIntOrNull()?.takeIf { it in 1..12 } ?: 0, day.toIntOrNull()?.takeIf { it in 1..31 } ?: 0, "")
+            },
+            _publishedAfter
+        ) { dateFilters, after -> dateFilters.copy(after = after) },
         combine(_bookmarksOnly, _unreadOnly, _visibleSeverities) { bookmarksOnly, unreadOnly, visibleSeverities ->
             RecordModes(bookmarksOnly, unreadOnly, visibleSeverities)
         }
@@ -106,6 +116,7 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
             range.year,
             range.month,
             range.day,
+            range.after,
             modes.bookmarksOnly,
             modes.unreadOnly,
             "critical" in modes.visibleSeverities,
@@ -115,6 +126,18 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
             "unknown" in modes.visibleSeverities
         )
     }.flatMapLatest { filter ->
+        val cutoff = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(30).toString()
+        val needsHistorical = filter.query.isNotBlank() || filter.after.isNotBlank() || filter.publishedYear > 0 || filter.publishedMonth > 0 || filter.publishedDay > 0
+        historicalSearchJob?.cancel()
+        if (needsHistorical) {
+            historicalSearchJob = viewModelScope.launch {
+                delay(700)
+                _historicalSearchRunning.value = true
+                try { SiftSyncEngine.searchHistorical(getApplication(), filter.query, filter.severity, filter.sourceId, filter.minimumCvss, filter.affectedProduct, filter.publishedYear, filter.publishedMonth, filter.publishedDay, filter.after) }
+                catch (_: Exception) { }
+                finally { _historicalSearchRunning.value = false }
+            }
+        } else _historicalSearchRunning.value = false
         Pager(
             config = PagingConfig(
                 pageSize = 40,
@@ -131,6 +154,9 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
                 publishedYear = filter.publishedYear,
                 publishedMonth = filter.publishedMonth,
                 publishedDay = filter.publishedDay,
+                publishedAfter = filter.after,
+                recentCutoff = cutoff,
+                includeHistorical = needsHistorical,
                 showCritical = filter.showCritical,
                 showHigh = filter.showHigh,
                 showMedium = filter.showMedium,
@@ -173,6 +199,7 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     fun setPublishedYear(value: String) { _publishedYear.value = value.toAsciiDigits().filter(Char::isDigit).take(4) }
     fun setPublishedMonth(value: String) { _publishedMonth.value = value.toAsciiDigits().filter(Char::isDigit).take(2) }
     fun setPublishedDay(value: String) { _publishedDay.value = value.toAsciiDigits().filter(Char::isDigit).take(2) }
+    fun setPublishedAfter(value: String) { _publishedAfter.value = value.toAsciiDigits().filter { it.isDigit() || it == '-' }.take(10) }
 
     fun setSeverityVisible(severity: String, visible: Boolean) {
         if (severity !in severityOptions) return
@@ -199,7 +226,8 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
             affectedProduct = _affectedProduct.value,
             publishedYear = _publishedYear.value,
             publishedMonth = _publishedMonth.value,
-            publishedDay = _publishedDay.value
+            publishedDay = _publishedDay.value,
+            publishedAfter = _publishedAfter.value
         )
         val updated = (_filterPresets.value.filterNot { it.name == normalizedName } + preset)
         _filterPresets.value = updated
@@ -214,6 +242,7 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         _publishedYear.value = preset.publishedYear
         _publishedMonth.value = preset.publishedMonth
         _publishedDay.value = preset.publishedDay
+        _publishedAfter.value = preset.publishedAfter
     }
 
     fun deleteFilterPreset(preset: FilterPreset) {
@@ -234,6 +263,7 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
                 put("publishedYear", preset.publishedYear)
                 put("publishedMonth", preset.publishedMonth)
                 put("publishedDay", preset.publishedDay)
+                put("publishedAfter", preset.publishedAfter)
             })
         }
         presetPreferences.edit().putString("filter_presets", array.toString()).apply()
@@ -254,7 +284,8 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
                     affectedProduct = item.optString("affectedProduct"),
                     publishedYear = item.optString("publishedYear"),
                     publishedMonth = item.optString("publishedMonth"),
-                    publishedDay = item.optString("publishedDay")
+                    publishedDay = item.optString("publishedDay"),
+                    publishedAfter = item.optString("publishedAfter")
                 )
             }.filter { it.name.isNotBlank() }
         } catch (_: Exception) {
@@ -383,6 +414,7 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         val publishedYear: Int,
         val publishedMonth: Int,
         val publishedDay: Int,
+        val after: String,
         val bookmarksOnly: Boolean,
         val unreadOnly: Boolean,
         val showCritical: Boolean,
@@ -392,7 +424,7 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         val showUnknown: Boolean
     )
 
-    private data class FilterDates(val minimumCvss: Float, val affectedProduct: String, val year: Int, val month: Int, val day: Int)
+private data class FilterDates(val minimumCvss: Float, val affectedProduct: String, val year: Int, val month: Int, val day: Int, val after: String)
 
     private data class RecordModes(
         val bookmarksOnly: Boolean,
@@ -443,7 +475,8 @@ data class FilterPreset(
     val affectedProduct: String,
     val publishedYear: String = "",
     val publishedMonth: String = "",
-    val publishedDay: String = ""
+    val publishedDay: String = "",
+    val publishedAfter: String = ""
 )
 
 sealed interface SyncState {

@@ -12,7 +12,8 @@ interface SiftDao {
     @Query(
         """
         SELECT * FROM sift_records
-        WHERE (:query = '' OR
+        WHERE (:includeHistorical = 1 OR :bookmarksOnly = 1 OR (isHistoricalCache = 0 AND publishedAt >= :recentCutoff))
+        AND (:query = '' OR
             instr(lower(id), lower(:query)) > 0 OR
             instr(lower(title), lower(:query)) > 0 OR
             instr(lower(coalesce(titleFa, '')), lower(:query)) > 0 OR
@@ -39,6 +40,7 @@ interface SiftDao {
         AND (:publishedYear = 0 OR publishedYear = :publishedYear)
         AND (:publishedMonth = 0 OR publishedMonth = :publishedMonth)
         AND (:publishedDay = 0 OR publishedDay = :publishedDay)
+        AND (:publishedAfter = '' OR publishedAt >= :publishedAfter)
         ORDER BY updatedAt DESC, id ASC
         """
     )
@@ -57,7 +59,10 @@ interface SiftDao {
         unreadOnly: Boolean = false,
         publishedYear: Int = 0,
         publishedMonth: Int = 0,
-        publishedDay: Int = 0
+        publishedDay: Int = 0,
+        publishedAfter: String = "",
+        recentCutoff: String,
+        includeHistorical: Boolean = false
     ): PagingSource<Int, SiftRecord>
 
     @Query("SELECT * FROM sift_records WHERE id = :id LIMIT 1")
@@ -75,8 +80,17 @@ interface SiftDao {
     @Query("DELETE FROM sift_records WHERE isSynthetic = 1")
     suspend fun deleteSyntheticRecords(): Int
 
-    @Query("SELECT id FROM sift_records WHERE isSynthetic = 0")
-    suspend fun getAllRemoteRecordIds(): List<String>
+    @Query("SELECT id FROM sift_records WHERE isSynthetic = 0 AND isHistoricalCache = 0 AND bookmarked = 0 AND publishedAt >= :cutoff")
+    suspend fun getRecentUnbookmarkedIds(cutoff: String): List<String>
+
+    @Query("DELETE FROM sift_records WHERE isSynthetic = 0 AND isHistoricalCache = 0 AND bookmarked = 0 AND publishedAt < :cutoff")
+    suspend fun pruneOldUnbookmarkedRecords(cutoff: String): Int
+
+    @Query("SELECT id FROM sift_records WHERE isHistoricalCache = 1 AND bookmarked = 0 ORDER BY cachedAt ASC LIMIT :count")
+    suspend fun oldestHistoricalCacheIds(count: Int): List<String>
+
+    @Query("SELECT COUNT(*) FROM sift_records WHERE isHistoricalCache = 1 AND bookmarked = 0")
+    suspend fun historicalCacheCount(): Int
 
     @Query("DELETE FROM sift_records WHERE id IN (:ids)")
     suspend fun deleteRecordsByIds(ids: List<String>): Int

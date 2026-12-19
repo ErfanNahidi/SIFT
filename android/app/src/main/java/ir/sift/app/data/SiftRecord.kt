@@ -32,6 +32,8 @@ data class SiftRecord(
     val bookmarked: Boolean = false,
     @ColumnInfo(defaultValue = "0")
     val isRead: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isHistoricalCache: Boolean = false,
+    val cachedAt: String? = null,
     val titleFa: String? = null,
     val descriptionFa: String? = null,
     @ColumnInfo(defaultValue = "'[]'")

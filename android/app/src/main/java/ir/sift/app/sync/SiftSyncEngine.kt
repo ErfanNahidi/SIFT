@@ -14,6 +14,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.zip.GZIPOutputStream
+import java.util.zip.GZIPInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -37,6 +42,7 @@ object SiftSyncEngine {
     private const val LAST_DATASET_VERSION = "github_dataset_version"
     private const val PERSIAN_TRANSLATIONS_ETAG = "persian_translations_etag"
     private const val DATABASE_BATCH_SIZE = 900
+    private const val HISTORICAL_CACHE_LIMIT = 250
     private const val MAX_JSON_RESPONSE_BYTES = 32 * 1024 * 1024
     private const val DATASET_URL = "https://raw.githubusercontent.com/ErfanNahidi/SIFT-Database/develop/snapshots/latest.json"
     private const val PERSIAN_TRANSLATIONS_URL = "https://raw.githubusercontent.com/ErfanNahidi/SIFT-Database/develop/translations/fa/latest.json"
@@ -46,6 +52,76 @@ object SiftSyncEngine {
         withContext(Dispatchers.IO) { syncBlocking(context.applicationContext) }
     }
 
+    suspend fun searchHistorical(context: Context, query: String, severity: String, sourceId: String,
+        minimumCvss: Float, affectedProduct: String, year: Int, month: Int, day: Int,
+        publishedAfter: String): List<SiftRecord> = syncMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val app = context.applicationContext
+            val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            val cache = File(app.cacheDir, "sift_historical_snapshot.json.gz")
+            val savedEtag = preferences.getString(SNAPSHOT_ETAG, null)
+            val cachedBody = if (cache.exists() && cache.length() > 0) {
+                try { GZIPInputStream(FileInputStream(cache)).bufferedReader(Charsets.UTF_8).use { it.readText() } }
+                catch (_: Exception) { null }
+            } else null
+            val body = if (cachedBody == null) fetchAndCacheSnapshot(cache, preferences, savedEtag)
+                else refreshSnapshotCache(cache, preferences, savedEtag) ?: cachedBody
+            val cutoff = recentCutoff()
+            val records = JSONObject(body).optJSONArray("records") ?: return@withContext emptyList()
+            val normalizedQuery = query.trim().lowercase()
+            val found = ArrayList<SiftRecord>()
+            for (index in 0 until records.length()) {
+                val envelope = records.optJSONObject(index) ?: continue
+                val published = envelope.optString("published_at", "")
+                if (envelope.optJSONArray("source_ids")?.optString(0) == "synthetic-fixture") continue
+                if (published >= cutoff) continue
+                val record = envelope.toSiftRecord() ?: continue
+                if (normalizedQuery.isNotBlank() && listOf(record.id, record.title, record.description, record.sourceId, record.publishedAt, record.affectedProducts).none { it.contains(normalizedQuery, true) }) continue
+                if (severity.isNotBlank() && record.severity != severity) continue
+                if (sourceId.isNotBlank() && !record.sourceId.contains(sourceId, true)) continue
+                if (minimumCvss > 0f && (record.cvss ?: -1f) < minimumCvss) continue
+                if (affectedProduct.isNotBlank() && !record.affectedProducts.contains(affectedProduct, true)) continue
+                if (year > 0 && record.publishedYear != year || month > 0 && record.publishedMonth != month || day > 0 && record.publishedDay != day) continue
+                if (publishedAfter.isNotBlank() && published < publishedAfter) continue
+                found.add(record.copy(isHistoricalCache = true, cachedAt = java.time.Instant.now().toString()))
+            }
+            val dao = SiftDatabase.get(app).siftDao()
+            val existing = dao.getRecordsByIds(found.map { it.id }).associateBy { it.id }
+            val merged = found.sortedByDescending { it.publishedAt }.take(HISTORICAL_CACHE_LIMIT).map { incoming ->
+                val old = existing[incoming.id]
+                incoming.copy(bookmarked = old?.bookmarked ?: false, isRead = old?.isRead ?: false,
+                    titleFa = old?.titleFa, descriptionFa = old?.descriptionFa)
+            }
+            dao.upsertAll(merged)
+            val excess = (dao.historicalCacheCount() - HISTORICAL_CACHE_LIMIT).coerceAtLeast(0)
+            if (excess > 0) dao.deleteRecordsByIds(dao.oldestHistoricalCacheIds(excess))
+            merged
+        }
+    }
+
+    private fun fetchAndCacheSnapshot(cache: File, preferences: android.content.SharedPreferences, etag: String?): String {
+        var response = getSnapshotResponse(DATASET_URL, etag)
+        if (response.notModified) response = getSnapshotResponse(DATASET_URL, null)
+        if (response.notModified) throw IOException("GitHub returned no historical snapshot")
+        val temp = File(cache.parentFile, cache.name + ".tmp")
+        GZIPOutputStream(FileOutputStream(temp)).bufferedWriter(Charsets.UTF_8).use { it.write(response.body) }
+        if (!temp.renameTo(cache)) { temp.copyTo(cache, overwrite = true); temp.delete() }
+        preferences.edit().apply { response.etag?.let { putString(SNAPSHOT_ETAG, it) } }.apply()
+        return response.body
+    }
+
+    private fun refreshSnapshotCache(cache: File, preferences: android.content.SharedPreferences, etag: String?): String? {
+        val response = getSnapshotResponse(DATASET_URL, etag)
+        if (response.notModified) return null
+        val temp = File(cache.parentFile, cache.name + ".tmp")
+        GZIPOutputStream(FileOutputStream(temp)).bufferedWriter(Charsets.UTF_8).use { it.write(response.body) }
+        if (!temp.renameTo(cache)) { temp.copyTo(cache, overwrite = true); temp.delete() }
+        preferences.edit().apply { response.etag?.let { putString(SNAPSHOT_ETAG, it) } }.apply()
+        return response.body
+    }
+
+    private fun recentCutoff(): String = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(30).toString()
+
     private suspend fun syncBlocking(context: Context): SiftSyncResult {
         val database = SiftDatabase.get(context)
         val dao = database.siftDao()
@@ -53,6 +129,7 @@ object SiftSyncEngine {
         val savedDatasetVersion = preferences.getInt(LAST_DATASET_VERSION, -1)
         val snapshotResponse = getSnapshotResponse(DATASET_URL, preferences.getString(SNAPSHOT_ETAG, null))
         if (snapshotResponse.notModified) {
+            dao.pruneOldUnbookmarkedRecords(recentCutoff())
             dao.deleteSyntheticRecords()
             syncPersianTranslations(context, dao)
             return SiftSyncResult(0, 0, savedDatasetVersion)
@@ -60,18 +137,21 @@ object SiftSyncEngine {
         val snapshot = JSONObject(snapshotResponse.body)
         val datasetVersion = snapshot.optInt("dataset_version", 0)
         if (datasetVersion > 0 && savedDatasetVersion == datasetVersion) {
+            dao.pruneOldUnbookmarkedRecords(recentCutoff())
             dao.deleteSyntheticRecords()
+            snapshotResponse.etag?.let { preferences.edit().putString(SNAPSHOT_ETAG, it).apply() }
             syncPersianTranslations(context, dao)
             return SiftSyncResult(0, 0, datasetVersion)
         }
 
         val remoteRecords = snapshot.optJSONArray("records")
             ?: throw IOException("GitHub dataset snapshot has no records array")
+        val cutoff = recentCutoff()
         val mapped = ArrayList<SiftRecord>(remoteRecords.length())
         for (index in 0 until remoteRecords.length()) {
             val envelope = remoteRecords.getJSONObject(index)
             if (envelope.optJSONArray("source_ids")?.optString(0) == "synthetic-fixture") continue
-            envelope.toSiftRecord()?.let(mapped::add)
+            envelope.toSiftRecord()?.takeIf { it.publishedAt >= cutoff }?.let(mapped::add)
         }
 
         var addedCount = 0
@@ -87,17 +167,20 @@ object SiftSyncEngine {
                     }
                     incoming.copy(
                         bookmarked = old?.bookmarked ?: false,
-                        isRead = old?.isRead ?: false
+                        isRead = old?.isRead ?: false,
+                        isHistoricalCache = false,
+                        cachedAt = null
                     )
                 }
                 dao.upsertAll(merged)
             }
             val retainedIds = mapped.mapTo(HashSet()) { it.id }
-            val staleIds = dao.getAllRemoteRecordIds().filterNot(retainedIds::contains)
+            val staleIds = dao.getRecentUnbookmarkedIds(cutoff).filterNot(retainedIds::contains)
             for (batch in staleIds.chunked(DATABASE_BATCH_SIZE)) {
                 dao.deleteRecordsByIds(batch)
             }
             dao.deleteSyntheticRecords()
+            dao.pruneOldUnbookmarkedRecords(cutoff)
         }
         preferences.edit()
             .putInt(LAST_DATASET_VERSION, datasetVersion)
