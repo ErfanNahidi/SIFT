@@ -618,7 +618,7 @@ private fun RecordListScreen(
                 },
                 onApply = { showAdvancedFilters = false },
                 onSavePreset = onSavePreset,
-                onApplyPreset = { preset -> onApplyPreset(preset); onApply() },
+                onApplyPreset = { preset -> onApplyPreset(preset); showAdvancedFilters = false },
                 onDeletePreset = onDeletePreset
             )
         }
