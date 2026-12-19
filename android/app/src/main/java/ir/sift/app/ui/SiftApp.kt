@@ -812,7 +812,7 @@ private fun RecordCard(
                     if (showPersianNews) record.descriptionFa ?: record.description else record.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 PatchSummaryLine(record)
