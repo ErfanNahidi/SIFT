@@ -63,14 +63,6 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
         presetPreferences.getString("notification_keywords", "").orEmpty()
     )
     val notificationKeywords: StateFlow<String> = _notificationKeywords.asStateFlow()
-    private val _notifyCritical = MutableStateFlow(
-        presetPreferences.getBoolean("notify_critical", false)
-    )
-    val notifyCritical: StateFlow<Boolean> = _notifyCritical.asStateFlow()
-    private val _notifyHigh = MutableStateFlow(
-        presetPreferences.getBoolean("notify_high", false)
-    )
-    val notifyHigh: StateFlow<Boolean> = _notifyHigh.asStateFlow()
     private val _filterPresets = MutableStateFlow(loadFilterPresets())
     val filterPresets: StateFlow<List<FilterPreset>> = _filterPresets.asStateFlow()
 
@@ -177,16 +169,6 @@ class SiftViewModel(application: Application) : AndroidViewModel(application) {
     fun setNotificationKeywords(value: String) {
         _notificationKeywords.value = value
         presetPreferences.edit().putString("notification_keywords", value).apply()
-    }
-
-    fun setNotifyCritical(value: Boolean) {
-        _notifyCritical.value = value
-        presetPreferences.edit().putBoolean("notify_critical", value).apply()
-    }
-
-    fun setNotifyHigh(value: Boolean) {
-        _notifyHigh.value = value
-        presetPreferences.edit().putBoolean("notify_high", value).apply()
     }
 
     fun saveFilterPreset(name: String) {

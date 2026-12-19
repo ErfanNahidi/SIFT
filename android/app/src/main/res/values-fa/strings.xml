@@ -30,11 +30,9 @@
     <string name="settings_title">تنظیمات</string>
     <string name="feed_notification_preferences">فیلتر خبرها و اعلان‌ها</string>
     <string name="visible_severities_description">شدت‌هایی را که در فهرست نمایش داده می‌شوند انتخاب کنید.</string>
-    <string name="notification_keywords_description">فقط وقتی رکورد تازه با یکی از کلمات فناوری انتخاب‌شده مطابقت داشته باشد اعلان می‌گیرید. کلمه‌ها را با ویرگول یا خط جدید جدا کنید؛ خالی‌گذاشتن این بخش همهٔ اعلان‌ها را غیرفعال می‌کند.</string>
+    <string name="notification_keywords_description">فقط رکورد تازهٔ منطبق با یکی از کلمه‌های فناوری انتخاب‌شده اعلان می‌دهد: Critical با صدا، High بی‌صدا و شدت‌های دیگر بدون اعلان. کلمه‌ها را با ویرگول یا خط جدید جدا کنید؛ خالی‌گذاشتن این بخش همهٔ اعلان‌ها را غیرفعال می‌کند.</string>
     <string name="notification_keywords_label">فناوری‌های پیگیری‌شده</string>
     <string name="notification_keywords_hint">مثلاً Android، Apache، Cisco</string>
-    <string name="notify_critical_with_sound">اعلان بحرانی (با صدا)</string>
-    <string name="notify_high_silent">اعلان شدت زیاد (بی‌صدا)</string>
     <string name="record_details">جزئیات رکورد</string>
     <string name="back">بازگشت</string>
     <string name="add_bookmark">افزودن به فهرست پیگیری</string>

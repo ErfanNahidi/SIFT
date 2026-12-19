@@ -22,31 +22,27 @@ class NotificationPolicyTest {
     fun notifiesOnlyForEnabledSeverityAndMatchingTechnology() {
         assertTrue(
             record.matchesNotificationPolicy(
-                NotificationPolicy(listOf("android"), notifyCritical = true, notifyHigh = false)
+                NotificationPolicy(listOf("android"))
             )
         )
         assertFalse(
             record.matchesNotificationPolicy(
-                NotificationPolicy(listOf("apache"), notifyCritical = true, notifyHigh = false)
+                NotificationPolicy(listOf("apache"))
             )
         )
-        assertFalse(
-            record.matchesNotificationPolicy(
-                NotificationPolicy(listOf("android"), notifyCritical = false, notifyHigh = true)
-            )
-        )
+        assertTrue(record.copy(severity = "high").matchesNotificationPolicy(NotificationPolicy(listOf("android"))))
     }
 
     @Test
     fun doesNotNotifyForUnselectedSeverityOrEmptyKeywords() {
         assertFalse(
             record.copy(severity = "medium").matchesNotificationPolicy(
-                NotificationPolicy(listOf("android"), notifyCritical = true, notifyHigh = true)
+                NotificationPolicy(listOf("android"))
             )
         )
         assertFalse(
             record.matchesNotificationPolicy(
-                NotificationPolicy(listOf(" ", ""), notifyCritical = true, notifyHigh = true)
+                NotificationPolicy(listOf(" ", ""))
             )
         )
     }

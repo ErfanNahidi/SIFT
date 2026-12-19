@@ -159,8 +159,6 @@ fun SiftApp(
     val filterPresets by viewModel.filterPresets.collectAsStateWithLifecycle()
     val visibleSeverities by viewModel.visibleSeverities.collectAsStateWithLifecycle()
     val notificationKeywords by viewModel.notificationKeywords.collectAsStateWithLifecycle()
-    val notifyCritical by viewModel.notifyCritical.collectAsStateWithLifecycle()
-    val notifyHigh by viewModel.notifyHigh.collectAsStateWithLifecycle()
     val records = viewModel.records.collectAsLazyPagingItems()
     val selectedRecordId by viewModel.selectedRecordId.collectAsStateWithLifecycle()
     val selectedRecord by viewModel.selectedRecord.collectAsStateWithLifecycle()
@@ -298,10 +296,6 @@ fun SiftApp(
                     onSeverityVisibilityChange = viewModel::setSeverityVisible,
                     notificationKeywords = notificationKeywords,
                     onNotificationKeywordsChange = viewModel::setNotificationKeywords,
-                    notifyCritical = notifyCritical,
-                    onNotifyCriticalChange = viewModel::setNotifyCritical,
-                    notifyHigh = notifyHigh,
-                    onNotifyHighChange = viewModel::setNotifyHigh,
                     onLanguageChange = { language ->
                         setAppLanguage(context, language)
                         if (language == "fa") viewModel.syncNow()
@@ -903,10 +897,6 @@ private fun SettingsScreen(
     onSeverityVisibilityChange: (String, Boolean) -> Unit,
     notificationKeywords: String,
     onNotificationKeywordsChange: (String) -> Unit,
-    notifyCritical: Boolean,
-    onNotifyCriticalChange: (Boolean) -> Unit,
-    notifyHigh: Boolean,
-    onNotifyHighChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
     updateState: AppUpdateState,
     onCheckForUpdates: () -> Unit,
@@ -983,20 +973,6 @@ private fun SettingsScreen(
                 minLines = 2,
                 maxLines = 4
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = notifyCritical,
-                    onCheckedChange = onNotifyCriticalChange
-                )
-                Text(stringResource(R.string.notify_critical_with_sound))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = notifyHigh,
-                    onCheckedChange = onNotifyHighChange
-                )
-                Text(stringResource(R.string.notify_high_silent))
-            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         SettingsSection(stringResource(R.string.settings_sync_title)) {

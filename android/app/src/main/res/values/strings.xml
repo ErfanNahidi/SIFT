@@ -30,11 +30,9 @@
     <string name="settings_title">Settings</string>
     <string name="feed_notification_preferences">Feed and notification filters</string>
     <string name="visible_severities_description">Choose which severity levels stay visible in the feed.</string>
-    <string name="notification_keywords_description">Notifications are sent only when a new record matches one of these technology keywords. Separate keywords with commas or new lines; leave empty to disable all alerts.</string>
+    <string name="notification_keywords_description">Notifications require a new record matching one of these technology keywords. Critical alerts sound, high-severity alerts are silent, and other severities never notify. Separate keywords with commas or new lines; leave empty to disable all alerts.</string>
     <string name="notification_keywords_label">Watched technologies</string>
     <string name="notification_keywords_hint">For example: Android, Apache, Cisco</string>
-    <string name="notify_critical_with_sound">Critical alerts (with sound)</string>
-    <string name="notify_high_silent">High alerts (silent)</string>
     <string name="record_details">Record details</string>
     <string name="back">Back</string>
     <string name="add_bookmark">Add to watchlist</string>

@@ -4,18 +4,11 @@ import ir.sift.app.data.SiftRecord
 import java.util.Locale
 
 data class NotificationPolicy(
-    val keywords: List<String>,
-    val notifyCritical: Boolean,
-    val notifyHigh: Boolean
+    val keywords: List<String>
 )
 
 internal fun SiftRecord.matchesNotificationPolicy(policy: NotificationPolicy): Boolean {
-    val severityEnabled = when (severity.lowercase(Locale.ROOT)) {
-        "critical" -> policy.notifyCritical
-        "high" -> policy.notifyHigh
-        else -> false
-    }
-    if (!severityEnabled) return false
+    if (severity.lowercase(Locale.ROOT) !in setOf("critical", "high")) return false
 
     val keywords = policy.keywords
         .map { it.trim() }

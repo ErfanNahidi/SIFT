@@ -68,8 +68,6 @@ object SiftNotifications {
             keywords = preferences.getString("notification_keywords", "")
                 .orEmpty()
                 .split(',', '\n', ';'),
-            notifyCritical = preferences.getBoolean("notify_critical", false),
-            notifyHigh = preferences.getBoolean("notify_high", false)
         )
         val matching = records.filter { it.matchesNotificationPolicy(policy) }
         if (matching.isEmpty()) return
