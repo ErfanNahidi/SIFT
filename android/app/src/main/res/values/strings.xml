@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">SIFT</string>
     <string name="shell_loading">Starting SIFT…</string>
-    <string name="shell_webview_unsupported">This device's WebView cannot securely run SIFT.</string>
+    <string name="shell_webview_unsupported">This device\'s WebView cannot securely run SIFT.</string>
     <string name="shell_incompatible">This web release is not compatible. Update the app to continue.</string>
     <string name="shell_release_unavailable">No compatible SIFT release is available. Check your connection.</string>
     <string name="shell_connection_error">SIFT could not connect. If you are offline, try the saved release.</string>
