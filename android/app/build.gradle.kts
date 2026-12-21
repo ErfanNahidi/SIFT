@@ -20,8 +20,8 @@ android {
         applicationId = "com.sift.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.3.0-alpha.1"
+        versionCode = 20
+        versionName = "0.5-Beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SIFT_WEB_URL", "\"https://web.siftapp.ir/\"")
         buildConfigField("String", "SIFT_SHELL_VERSION", "\"1.0.0\"")
