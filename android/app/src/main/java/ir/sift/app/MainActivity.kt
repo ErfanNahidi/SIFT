@@ -7,11 +7,12 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
-import android.view.WindowInsetsController
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.webkit.WebView
 import android.widget.Button
 import android.widget.FrameLayout
@@ -28,12 +29,21 @@ class MainActivity : Activity() {
     private var statusView: View? = null
     private var pendingPermission: Pair<String, JavaScriptReplyProxy>? = null
     private var releaseToCommit: String? = null
+    private var platformBackCallback: OnBackInvokedCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) window.setDecorFitsSystemWindows(true)
         window.statusBarColor = Color.rgb(16, 24, 32)
         window.navigationBarColor = Color.rgb(16, 24, 32)
-        applyImmersiveMode()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            platformBackCallback = OnBackInvokedCallback(::handleBackPressed)
+            window.onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                platformBackCallback!!,
+            )
+        }
         container = FrameLayout(this)
         setContentView(container)
         showMessage(getString(R.string.shell_loading), retry = false)
@@ -46,43 +56,6 @@ class MainActivity : Activity() {
         val uri = intent?.data ?: return
         if (SiftOriginPolicy.isTrustedWebOrigin(uri)) {
             webView?.let { webViewManager?.load(it, uri.toString()) }
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        applyImmersiveMode()
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) applyImmersiveMode()
-    }
-
-    private fun applyImmersiveMode() {
-        // Keep the status bar hidden even on Android 15 devices that enforce
-        // edge-to-edge for apps targeting API 35. The controller handles the
-        // navigation bar and lets users reveal system bars with a swipe.
-        @Suppress("DEPRECATION")
-        window.setFlags(
-            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
-            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.decorView.windowInsetsController?.apply {
-                hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                )
         }
     }
 
@@ -231,11 +204,24 @@ class MainActivity : Activity() {
 
     @Deprecated("Use system back navigation")
     override fun onBackPressed() {
+        handleBackPressed()
+    }
+
+    private fun handleBackPressed() {
         val view = webView
-        if (view?.canGoBack() == true) view.goBack() else super.onBackPressed()
+        if (view == null) return
+        if (view.canGoBack()) {
+            view.goBack()
+        } else {
+            view.evaluateJavascript("window.dispatchEvent(new Event('sift:back'))", null)
+        }
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            platformBackCallback?.let(window.onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
+            platformBackCallback = null
+        }
         webView?.apply {
             stopLoading()
             removeAllViews()
