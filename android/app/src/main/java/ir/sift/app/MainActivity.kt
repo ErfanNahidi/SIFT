@@ -11,6 +11,7 @@ import android.view.WindowManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.webkit.WebView
@@ -45,7 +46,25 @@ class MainActivity : Activity() {
             )
         }
         container = FrameLayout(this)
+        // Android 15 enforces edge-to-edge for targetSdk 35. Keep the WebView
+        // content inside the visible area so the title and top controls remain readable.
+        container.setOnApplyWindowInsetsListener { view, insets ->
+            val safe = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            } else {
+                @Suppress("DEPRECATION")
+                android.graphics.Insets.of(
+                    insets.systemWindowInsetLeft,
+                    insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight,
+                    insets.systemWindowInsetBottom,
+                )
+            }
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+        }
         setContentView(container)
+        container.requestApplyInsets()
         showMessage(getString(R.string.shell_loading), retry = false)
         initializeWebRuntime(savedInstanceState)
     }
