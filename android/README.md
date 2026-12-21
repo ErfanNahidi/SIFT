@@ -4,7 +4,8 @@ The Android app is a small Kotlin host for the shared SIFT Web application at
 `https://web.siftapp.ir`. All screens, design, search and public data retrieval
 live in `SIFT-WEB`; Android owns the WebView, lifecycle, origin/navigation policy,
 connectivity, deep links, notification permission and a narrowly scoped native
-message bridge.
+message bridge. The shell runs immersive fullscreen, with system bars available
+temporarily on swipe.
 
 ## Security and runtime
 
