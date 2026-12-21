@@ -60,8 +60,16 @@ class MainActivity : Activity() {
     }
 
     private fun applyImmersiveMode() {
+        // Keep the status bar hidden even on Android 15 devices that enforce
+        // edge-to-edge for apps targeting API 35. The controller handles the
+        // navigation bar and lets users reveal system bars with a swipe.
+        @Suppress("DEPRECATION")
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.apply {
+            window.decorView.windowInsetsController?.apply {
                 hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
                 systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
