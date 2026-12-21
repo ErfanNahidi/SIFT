@@ -1,143 +1,208 @@
 package ir.sift.app
 
-import android.content.Context
-import android.content.res.Configuration
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.SystemBarStyle
-import android.graphics.Color as AndroidColor
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.ui.Modifier
-import ir.sift.app.ui.SiftApp
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.webkit.JavaScriptReplyProxy
+import java.util.concurrent.Executors
 
-class MainActivity : ComponentActivity() {
-    override fun attachBaseContext(newBase: Context) {
-        val language = newBase.getSharedPreferences("sift_preferences", MODE_PRIVATE)
-            .getString("app_language", "")
-            .orEmpty()
-        val localized = if (language.isBlank() || Build.VERSION.SDK_INT >= 33) {
-            newBase
-        } else {
-            val locale = java.util.Locale.forLanguageTag(language)
-            val configuration = Configuration(newBase.resources.configuration)
-            configuration.setLocale(locale)
-            configuration.setLayoutDirection(locale)
-            newBase.createConfigurationContext(configuration)
-        }
-        super.attachBaseContext(localized)
+class MainActivity : Activity() {
+    private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var container: FrameLayout
+    private var webView: WebView? = null
+    private var webViewManager: SiftWebViewManager? = null
+    private var statusView: View? = null
+    private var pendingPermission: Pair<String, JavaScriptReplyProxy>? = null
+    private var releaseToCommit: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(16, 24, 32)
+        window.navigationBarColor = Color.rgb(16, 24, 32)
+        container = FrameLayout(this)
+        setContentView(container)
+        showMessage(getString(R.string.shell_loading), retry = false)
+        initializeWebRuntime(savedInstanceState)
     }
 
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            var themeMode by remember {
-                mutableStateOf(getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
-                    .getString(THEME_MODE_KEY, THEME_SYSTEM) ?: THEME_SYSTEM)
+    override fun onNewIntent(intent: android.content.Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val uri = intent?.data ?: return
+        if (SiftOriginPolicy.isTrustedWebOrigin(uri)) {
+            webView?.let { webViewManager?.load(it, uri.toString()) }
+        }
+    }
+
+    private fun initializeWebRuntime(savedInstanceState: Bundle?) {
+        try {
+            val bridge = bridge()
+            val runtime = SiftWebRuntimeManager(this)
+            val manager = SiftWebViewManager(this, bridge, ::showConnectionError, ::hideLoadingOverlay)
+            webViewManager = manager
+            val view = manager.create()
+            webView = view
+            container.addView(view)
+            val restored = savedInstanceState?.let { view.restoreState(it) } != null
+            if (restored) {
+                statusView?.let(container::removeView)
+                statusView = null
+                return
             }
-            val darkTheme = when (themeMode) {
-                THEME_LIGHT -> false
-                THEME_DARK -> true
-                else -> isSystemInDarkTheme()
-            }
-            DisposableEffect(darkTheme) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(AndroidColor.BLACK)
-                    } else {
-                        SystemBarStyle.light(AndroidColor.rgb(246, 246, 241), AndroidColor.BLACK)
-                    },
-                    navigationBarStyle = if (darkTheme) {
-                        SystemBarStyle.dark(AndroidColor.BLACK)
-                    } else {
-                        SystemBarStyle.light(AndroidColor.rgb(246, 246, 241), AndroidColor.BLACK)
-                    }
-                )
-                onDispose { }
-            }
-            SiftTheme(darkTheme) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    SiftApp(
-                        themeMode = themeMode,
-                        onThemeModeChange = { selected ->
-                            getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE).edit()
-                                .putString(THEME_MODE_KEY, selected).apply()
-                            themeMode = selected
+            executor.execute {
+                val decision = runtime.inspect()
+                runOnUiThread {
+                    val target = when (decision) {
+                        is WebRuntimeDecision.Compatible -> {
+                            releaseToCommit = decision.release.releaseId
+                            SiftDeepLinkManager.initialUrl(intent, BuildConfig.SIFT_WEB_URL)
                         }
-                    )
+                        is WebRuntimeDecision.UseCachedRelease -> cachedUrl(decision.releaseId)
+                        is WebRuntimeDecision.Incompatible -> null
+                        WebRuntimeDecision.NoCompatibleRelease -> if (BuildConfig.DEBUG) {
+                            SiftDeepLinkManager.initialUrl(intent, BuildConfig.SIFT_WEB_URL)
+                        } else null
+                    }
+                    if (target != null) {
+                        manager.load(view, target)
+                    } else {
+                        val message = if (decision is WebRuntimeDecision.Incompatible) {
+                            getString(R.string.shell_incompatible)
+                        } else getString(R.string.shell_release_unavailable)
+                        showMessage(message, retry = true)
+                    }
                 }
             }
+        } catch (_: Exception) {
+            showMessage(getString(R.string.shell_webview_unsupported), retry = false)
         }
     }
-}
 
-@Composable
-private fun SiftTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
-    val colors = if (darkTheme) darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF67B8FF),
-        onPrimary = androidx.compose.ui.graphics.Color(0xFF00213A),
-        primaryContainer = androidx.compose.ui.graphics.Color(0xFF0B3155),
-        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFD4E9FF),
-        secondary = androidx.compose.ui.graphics.Color(0xFFFFC45C),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF49320A),
-        onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFFFFE3A7),
-        tertiary = androidx.compose.ui.graphics.Color(0xFFC5A0FF),
-        tertiaryContainer = androidx.compose.ui.graphics.Color(0xFF321A52),
-        onTertiaryContainer = androidx.compose.ui.graphics.Color(0xFFEBDFFF),
-        error = androidx.compose.ui.graphics.Color(0xFFFF8A80),
-        errorContainer = androidx.compose.ui.graphics.Color(0xFF541B18),
-        onErrorContainer = androidx.compose.ui.graphics.Color(0xFFFFDAD5),
-        background = androidx.compose.ui.graphics.Color(0xFF000000),
-        onBackground = androidx.compose.ui.graphics.Color(0xFFF5F7FA),
-        surface = androidx.compose.ui.graphics.Color(0xFF000000),
-        onSurface = androidx.compose.ui.graphics.Color(0xFFF5F7FA),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF101318),
-        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFD0D7E2),
-        outline = androidx.compose.ui.graphics.Color(0xFF929BA9),
-        outlineVariant = androidx.compose.ui.graphics.Color(0xFF444C58)
-    ) else androidx.compose.material3.lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF005FAF),
-        onPrimary = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-        primaryContainer = androidx.compose.ui.graphics.Color(0xFFD7E9FF),
-        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF0A2B4B),
-        secondary = androidx.compose.ui.graphics.Color(0xFF855000),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFFFFE3B1),
-        onSecondaryContainer = androidx.compose.ui.graphics.Color(0xFF382000),
-        tertiary = androidx.compose.ui.graphics.Color(0xFF7048B8),
-        tertiaryContainer = androidx.compose.ui.graphics.Color(0xFFEBDDFF),
-        onTertiaryContainer = androidx.compose.ui.graphics.Color(0xFF28124B),
-        error = androidx.compose.ui.graphics.Color(0xFFB3261E),
-        errorContainer = androidx.compose.ui.graphics.Color(0xFFFFDAD5),
-        onErrorContainer = androidx.compose.ui.graphics.Color(0xFF410002),
-        background = androidx.compose.ui.graphics.Color(0xFFF5F7FB),
-        onBackground = androidx.compose.ui.graphics.Color(0xFF171B22),
-        surface = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
-        onSurface = androidx.compose.ui.graphics.Color(0xFF171B22),
-        surfaceVariant = androidx.compose.ui.graphics.Color(0xFFE9EDF3),
-        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF414B59),
-        outline = androidx.compose.ui.graphics.Color(0xFF626D7B),
-        outlineVariant = androidx.compose.ui.graphics.Color(0xFFB5BFCC)
+    private fun bridge() = SiftNativeBridge(
+        context = this,
+        connectivity = SiftConnectivityManager(this),
+        notificationPermission = ::requestNotificationPermission,
+        onFrontendReady = ::markFrontendReady,
     )
-    MaterialTheme(colorScheme = colors, content = content)
-}
 
-private const val PREFERENCES_NAME = "sift_preferences"
-private const val THEME_MODE_KEY = "theme_mode"
-private const val THEME_SYSTEM = "system"
-private const val THEME_LIGHT = "light"
-private const val THEME_DARK = "dark"
+    private fun markFrontendReady(releaseId: String) {
+        if (releaseToCommit == releaseId) {
+            SiftWebRuntimeManager(this).markCompatibleLoaded(releaseId)
+            releaseToCommit = null
+        }
+        hideLoadingOverlay()
+    }
+
+    private fun hideLoadingOverlay() {
+        runOnUiThread {
+            statusView?.let(container::removeView)
+            statusView = null
+        }
+    }
+
+    private fun requestNotificationPermission(id: String, replyProxy: JavaScriptReplyProxy) {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            reply(replyProxy, id, true)
+            return
+        }
+        if (pendingPermission != null) {
+            reply(replyProxy, id, false, "permission_request_in_progress")
+            return
+        }
+        pendingPermission = id to replyProxy
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATION_PERMISSION)
+    }
+
+    @Deprecated("Used for compatibility with the minSdk and permission dialog callback")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_NOTIFICATION_PERMISSION) return
+        val pending = pendingPermission ?: return
+        pendingPermission = null
+        reply(pending.second, pending.first, grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+    }
+
+    private fun reply(replyProxy: JavaScriptReplyProxy, id: String, granted: Boolean, error: String? = null) {
+        val response = org.json.JSONObject().put("id", id).put("ok", error == null)
+        if (error == null) response.put("result", org.json.JSONObject().put("granted", granted))
+        else response.put("error", error)
+        runCatching { replyProxy.postMessage(response.toString()) }
+    }
+
+    private fun showConnectionError() {
+        runOnUiThread { showMessage(getString(R.string.shell_connection_error), retry = true) }
+    }
+
+    private fun showMessage(message: String, retry: Boolean) {
+        statusView?.let(container::removeView)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+            setBackgroundColor(Color.rgb(16, 24, 32))
+        }
+        val title = TextView(this).apply {
+            text = "SIFT"
+            textSize = 28f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        val body = TextView(this).apply {
+            text = message
+            textSize = 16f
+            setTextColor(Color.rgb(196, 207, 218))
+            gravity = Gravity.CENTER
+            setPadding(0, 20, 0, 20)
+        }
+        panel.addView(title)
+        panel.addView(body)
+        if (retry) panel.addView(Button(this).apply {
+            text = getString(R.string.shell_retry)
+            setOnClickListener { recreate() }
+        })
+        statusView = panel
+        container.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun cachedUrl(releaseId: String): String = Uri.parse(BuildConfig.SIFT_WEB_URL).buildUpon()
+        .appendQueryParameter("sift_cached", releaseId)
+        .build().toString()
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        webView?.saveState(outState)
+        super.onSaveInstanceState(outState)
+    }
+
+    @Deprecated("Use system back navigation")
+    override fun onBackPressed() {
+        val view = webView
+        if (view?.canGoBack() == true) view.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        webView?.apply {
+            stopLoading()
+            removeAllViews()
+            destroy()
+        }
+        webViewManager = null
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val REQUEST_NOTIFICATION_PERMISSION = 7321
+    }
+}
