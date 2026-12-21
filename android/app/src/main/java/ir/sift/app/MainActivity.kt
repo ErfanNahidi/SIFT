@@ -107,7 +107,11 @@ class MainActivity : Activity() {
                     val target = when (decision) {
                         is WebRuntimeDecision.Compatible -> {
                             releaseToCommit = decision.release.releaseId
-                            SiftDeepLinkManager.initialUrl(intent, BuildConfig.SIFT_WEB_URL)
+                            Uri.parse(SiftDeepLinkManager.initialUrl(intent, BuildConfig.SIFT_WEB_URL))
+                                .buildUpon()
+                                .appendQueryParameter("sift_release", decision.release.releaseId)
+                                .build()
+                                .toString()
                         }
                         is WebRuntimeDecision.UseCachedRelease -> cachedUrl(decision.releaseId)
                         is WebRuntimeDecision.Incompatible -> null
