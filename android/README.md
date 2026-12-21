@@ -1,77 +1,40 @@
-# SIFT Android MVP
+# SIFT Android Shell
 
-Kotlin, Jetpack Compose, Room and Paging offline prototype.
+The Android app is a small Kotlin host for the shared SIFT Web application at
+`https://web.siftapp.ir`. All screens, design, search and public data retrieval
+live in `SIFT-WEB`; Android owns the WebView, lifecycle, origin/navigation policy,
+connectivity, deep links, notification permission and a narrowly scoped native
+message bridge.
 
-## Implemented
+## Security and runtime
 
-- First-run onboarding and localized Persian/English UI.
-- User-selectable English/Persian app locale, including RTL Persian layout.
-- System-aware Light/Dark themes with System, Light, or Dark selection.
-- Adaptive launcher icon based on the SIFT artwork.
-- GitHub profile image and creator credit for Erfan Nahidi.
-- Original SIFT code and artwork are attributed in the repository ownership notice.
-- Manual update check against GitHub Releases with a direct APK download link.
-- Offline feed with search and severity filtering.
-- Persistent severity visibility controls and technology-keyword notification filters; critical alerts can sound while high-severity alerts remain silent.
-- Persian translations are loaded from the published translation dataset when online; the app does not bundle an on-device translation model.
-- Paginated Room queries, record details, bookmarks and read state.
-- Watchlist and unread-updates views.
-- Room schema migration for read state and query indexes.
-- Synthetic test records are clearly identified and are not seeded into the production feed.
-- HTTPS dataset sync, local notifications, and six-hour WorkManager refresh.
-- Updated SIFT artwork for the app and adaptive launcher icons.
-
-## Data sync and security
-
-The app reads the public intelligence feed from the HTTPS endpoint configured
-in `app/build.gradle.kts`. It stores records locally in Room and does not send
-user accounts, bookmarks, or other private user data to the server. Read
-endpoints are intentionally public; the privileged import token is used only
-by server-side ingestion and must never be embedded in the APK.
-
-Release APKs require all four signing secrets listed below. The release build
-fails closed when they are missing; it never falls back to the debug key.
+- The bridge is installed with AndroidX WebKit `WebMessageListener` for the
+  exact production HTTPS origin. It is not exposed with `addJavascriptInterface`.
+- File access, content access, mixed content and WebView permission grants are
+  disabled. Unknown URL schemes are blocked; HTTPS external links leave the app.
+- The shell checks `sift-release.json` before loading a frontend and verifies
+  minimum shell/API compatibility. The Web service worker retains recent
+  content-hashed releases for offline use and last-known-compatible fallback.
+- Native encrypted storage is restricted to `ui.*` preferences. It must not be
+  used for authentication credentials. Device registration and push-token
+  operations remain unavailable until the backend defines that contract.
 
 ## Build
 
-Use JDK 17 with Android SDK Platform 35 and Build Tools 35.0.0, then run:
+Use JDK 17 and Android SDK Platform 35 / Build Tools 35.0.0:
 
 ```bash
-cd android
-./gradlew assembleDebug
+./gradlew --no-daemon testDebugUnitTest assembleDebug
 ```
 
-Run local unit tests with `./gradlew testDebugUnitTest`. Room DAO instrumentation
-tests are in `app/src/androidTest` and require an API 26+ device or emulator.
-The app's minimum Android version is API 26; the compile SDK is 35.
+Release APK signing uses the existing `SIFT_STORE_FILE`,
+`SIFT_STORE_PASSWORD`, `SIFT_KEY_ALIAS` and `SIFT_KEY_PASSWORD` environment
+variables. Release builds fail closed if any are missing.
 
-## APK automation
+## Legacy archive
 
-GitHub Actions in `.github/workflows/android-apk.yml` builds a debug APK on
-pushes to `main`/`develop`, pull requests, or manual runs. Download the
-`sift-debug-*` artifact from the Actions run. Pushing a `v*` tag builds a
-minified release APK, uploads a 90-day artifact, and attaches it to the GitHub
-Release for that tag.
-
-For release signing, configure repository Actions secrets:
-`ANDROID_KEYSTORE_BASE64` (base64-encoded JKS/PKCS12 file),
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
-The release workflow stops if any are missing. Keep the signing key and
-passwords private and back them up securely. GitLab builds the downloadable
-APK independently from its unit-test job and shares Gradle caches to reduce
-repeat build time.
-
-Release APKs are verified with `apksigner`, published with a SHA-256 checksum,
-and receive a GitHub build-provenance attestation. Verify an official release
-with `gh attestation verify SIFT-v<version>.apk -R ErfanNahidi/SIFT`; check the
-checksum with `sha256sum -c SIFT-v<version>.apk.sha256` and the APK's Android
-certificate with `apksigner verify --verbose --print-certs`.
-Attestation proves which repository and workflow produced the APK; Android
-signing detects APK modification. Neither prevents copying source code.
-
-The repository includes a `CODEOWNERS` rule for `@ErfanNahidi`. To enforce it,
-configure GitHub branch protection for `main` and `develop` to require pull
-requests, code-owner approval, required CI checks, signed commits, and disallow
-force pushes and branch deletion. Protect `v*` release tags from unauthorized
-creation or updates as well. These controls must be enabled in GitHub Settings;
-the repository files cannot enforce them by themselves.
+The former Compose, Room and WorkManager application and locally available APKs
+are retained in [`../old code`](../old%20code/archive-manifest.txt). The archive
+manifest records the source commit and SHA-256 for each file. Existing app data
+is not migrated by this shell replacement; users' previous installs and APKs
+remain available for rollback.

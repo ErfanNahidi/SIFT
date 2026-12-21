@@ -2,10 +2,10 @@ name: Android APK
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'feat/android-webview-shell']
     tags: ['v*']
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, 'feat/android-webview-shell']
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sift-debug-${{ github.sha }}
